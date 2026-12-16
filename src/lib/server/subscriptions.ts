@@ -11,49 +11,11 @@ import { getStripe, StripeNotConfiguredError } from "./stripeClient";
 import { emitNotification } from "./notifications";
 import { invoiceClientSecret } from "./appPayments";
 import { SITE_URL } from "@/lib/utils";
+import { PLAN_CATALOG, type BillingInterval, type PlanId } from "@/lib/planCatalog";
 
-export type PlanId = "premium" | "family" | "business" | "enterprise";
-export type BillingInterval = "month" | "year";
-
-interface PlanDefinition {
-  productName: string;
-  currency: string;
-  /** Only the intervals this plan actually offers — Family is month-only in the
-   * pricing model, Premium/Business offer both with the graphic's own "save 17%".
-   * Enterprise has none here on purpose: its real price is negotiated per organization
-   * (organizations.enterprise_price_minor/enterprise_billing_interval), never a fixed
-   * catalog number — see startEnterpriseSubscription() below, which is the only path
-   * that ever creates one. */
-  prices: Partial<Record<BillingInterval, number>>;
-}
-
-// Minor units (cents), AUD — client decision, 2026-09-25: this is an Australian
-// platform (real org verification already uses the Australian Business Register/ABN
-// lookup), and every price shown anywhere should be AUD, not the GBP this catalog
-// originally shipped with. The numeric amounts (9.99, 99, 29, 290) are unchanged — only
-// the currency code, matching the pricing page's own real numbers.
-export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
-  premium: {
-    productName: "Nexus Premium",
-    currency: "aud",
-    prices: { month: 999, year: 9900 },
-  },
-  family: {
-    productName: "Nexus Family",
-    currency: "aud",
-    prices: { month: 1499 },
-  },
-  business: {
-    productName: "Nexus Business",
-    currency: "aud",
-    prices: { month: 2900, year: 29000 },
-  },
-  enterprise: {
-    productName: "Nexus Enterprise",
-    currency: "aud",
-    prices: {},
-  },
-};
+// Plan prices live in @/lib/planCatalog (shared with the pricing page and NexBoard);
+// re-exported so existing imports from this module keep working.
+export { PLAN_CATALOG, type BillingInterval, type PlanId } from "@/lib/planCatalog";
 
 export type StartOrChangePlanResult =
   | { outcome: "checkout_required"; url: string }

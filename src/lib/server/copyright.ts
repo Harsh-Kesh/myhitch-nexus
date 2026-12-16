@@ -277,7 +277,8 @@ const STRIKE_SUSPENSION_THRESHOLD = 3;
  * strike, account suspension) that decision set doesn't share with any other
  * moderation-queue kind. */
 export async function decideCopyrightCase(
-  admin: { id: string; name: string; roles: string[] },
+  // id is null when MYHitch Legal decided it in NexBoard (nexboardLegal.ts).
+  admin: { id: string | null; name: string; roles: string[] },
   caseId: string,
   decision: CopyrightDecision,
   reason: string,

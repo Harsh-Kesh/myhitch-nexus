@@ -12,7 +12,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { provisionChannelForRole } from "@/lib/server/channelProvisioning";
 import { query } from "@/lib/server/db";
 import { createLocalAccount, emailIsRegistered } from "@/lib/server/localPassword";
-import { recordLegalAcceptance } from "@/lib/server/legalAcceptance";
+import { recordSignUpAcceptances } from "@/lib/server/legalAcceptance";
 import { toDbRole } from "@/lib/server/rbac";
 import { createSession, setSessionCookie } from "@/lib/server/session";
 import { emitNotification } from "@/lib/server/notifications";
@@ -122,8 +122,7 @@ export async function POST(request: NextRequest) {
   }
 
   const account = await createLocalAccount({ email, password, fullName: name, country });
-  await recordLegalAcceptance(account.id, request.headers.get("x-forwarded-for"), "terms_and_privacy");
-  await recordLegalAcceptance(account.id, request.headers.get("x-forwarded-for"), "community_guidelines");
+  await recordSignUpAcceptances(account.id, request.headers.get("x-forwarded-for"), { publisher: dbRole !== "viewer" });
 
   await query(
     `insert into account_roles (account_id, role, verified)

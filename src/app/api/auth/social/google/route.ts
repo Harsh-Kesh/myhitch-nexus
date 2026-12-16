@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { query, queryOne } from "@/lib/server/db";
 import { toMockRoles } from "@/lib/server/rbac";
 import { verifyGoogleIdToken } from "@/lib/server/socialIdentity";
-import { recordLegalAcceptance } from "@/lib/server/legalAcceptance";
+import { recordSignUpAcceptances } from "@/lib/server/legalAcceptance";
 import { provisionChannelForRole } from "@/lib/server/channelProvisioning";
 import { createSession, getSessionAccount, setSessionCookie } from "@/lib/server/session";
 
@@ -65,8 +65,7 @@ export async function POST(request: NextRequest) {
     accountId = newAccount.id;
 
     // Record legal acceptances
-    await recordLegalAcceptance(accountId, request.headers.get("x-forwarded-for"), "terms_and_privacy");
-    await recordLegalAcceptance(accountId, request.headers.get("x-forwarded-for"), "community_guidelines");
+    await recordSignUpAcceptances(accountId, request.headers.get("x-forwarded-for"), { publisher: false });
 
     // Assign viewer role
     await query(

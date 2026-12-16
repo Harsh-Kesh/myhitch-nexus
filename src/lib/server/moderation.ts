@@ -246,7 +246,8 @@ export type ActionModerationItemResult =
  * actionModerationItem(), same action→effect mapping. Supports graduated enforcement
  * strikes (FR-6.6.4). */
 export async function actionModerationItem(
-  admin: { id: string; name: string; roles: string[] },
+  // id is null when MYHitch Legal decided it in NexBoard (nexboardLegal.ts).
+  admin: { id: string | null; name: string; roles: string[] },
   itemId: string,
   action: ModerationAction,
   reason: string,
@@ -349,7 +350,7 @@ export async function actionModerationItem(
 }
 
 export async function issueCommunityStrike(input: {
-  admin: { id: string; name: string; roles: string[] };
+  admin: { id: string | null; name: string; roles: string[] };
   accountId: string;
   targetType: string;
   targetId: string;

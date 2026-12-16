@@ -473,7 +473,15 @@ export default function RegisterPage() {
             <Checkbox
               checked={acceptedTerms}
               onChange={(event) => setAcceptedTerms(event.target.checked)}
-              label="I accept the terms of service and privacy policy"
+              label={
+                <>
+                  I accept the{" "}
+                  <a href="/terms/" target="_blank" rel="noopener noreferrer" className="text-accent underline">terms of use</a>,{" "}
+                  <a href="/privacy/" target="_blank" rel="noopener noreferrer" className="text-accent underline">privacy policy</a>,{" "}
+                  <a href="/community-guidelines/" target="_blank" rel="noopener noreferrer" className="text-accent underline">community guidelines</a>{" "}
+                  and the other <a href="/legal/" target="_blank" rel="noopener noreferrer" className="text-accent underline">MYHitch Nexus policies</a>
+                </>
+              }
               description="Required to create an account."
             />
           </div>

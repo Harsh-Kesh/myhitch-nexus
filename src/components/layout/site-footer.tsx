@@ -89,8 +89,10 @@ export function SiteFooter() {
         <div className="mt-10 flex flex-col gap-3 border-t border-border pt-6 text-xs text-fg-subtle sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 MYHitch Nexus.</p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
-            <span>Terms</span>
-            <span>Privacy</span>
+            <Link href="/terms" className="hover:text-fg">Terms</Link>
+            <Link href="/privacy" className="hover:text-fg">Privacy</Link>
+            <Link href="/community-guidelines" className="hover:text-fg">Community guidelines</Link>
+            <Link href="/legal" className="hover:text-fg">Legal</Link>
             <span>Accessibility</span>
           </div>
         </div>

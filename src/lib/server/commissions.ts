@@ -40,7 +40,7 @@ export async function setCommissionRate(scope: CommissionScope, platformSharePct
 /** The most recent rate for `scope` that was already in effect at `at` — 0 (no platform
  * cut) if nothing was configured yet at that point, an honest default rather than a
  * guess at what a since-added rate "should" have been retroactively. */
-function pickEffectiveRate(rates: CommissionRate[], scope: CommissionScope, at: Date): number {
+export function pickEffectiveRate(rates: CommissionRate[], scope: CommissionScope, at: Date): number {
   let best: CommissionRate | null = null;
   for (const rate of rates) {
     if (rate.scope !== scope) continue;
