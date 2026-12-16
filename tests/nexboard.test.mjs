@@ -10,6 +10,8 @@ import {
   copyrightMatter, documentsOf, handTyped, listed, matterItem, pagePath, parseDecision, parseDocument, reportMatter, statusOf,
 } from "../src/lib/nexboard/legalRules.ts";
 import { PLAN_CATALOG, PLAN_TEXT, TIP_PLATFORM_FEE_BP } from "../src/lib/planCatalog.ts";
+import { countsData, MEASURES, parseRange } from "../src/lib/nexboard/countRules.ts";
+import { registerHooks } from "node:module";
 
 const fields = (o) => Object.keys(o).sort();
 const same = (o, list) => assert.deepEqual(fields(o), [...list].sort());
@@ -225,4 +227,59 @@ test("decisions: checked before anything is done", () => {
   assert.ok("error" in parseDecision({ decisionId: "d1", action: "explode" }));
   assert.ok("error" in parseDecision({ action: "uphold" }));
   assert.ok("error" in parseDecision({ decisionId: "d1", action: "refund", amountCents: 1.5 }));
+});
+
+// --- counts_v1 -----------------------------------------------------------------
+
+test("counts: the range defaults to the 30 Sydney days ending today; bad ranges are 400s", () => {
+  // 15 Dec 14:00 UTC is already 16 Dec in Sydney.
+  assert.deepEqual(parseRange(new URLSearchParams(""), new Date("2026-12-15T14:00:00Z")), { from: "2026-11-17", to: "2026-12-16" });
+  assert.deepEqual(parseRange(new URLSearchParams("from=2025-11-11&to=2026-12-16")), { from: "2025-11-11", to: "2026-12-16" });
+  for (const q of ["from=2026-12-10&to=2026-12-01", "from=2025-11-10&to=2026-12-16", "from=2026-02-30", "to=yesterday", "from=", "from=2026-1-01"]) {
+    assert.ok("error" in parseRange(new URLSearchParams(q)), q);
+  }
+});
+
+test("counts: one row per day, measure and country, only above zero, ordered, country ISO or null", () => {
+  const rows = countsData([
+    { day: "2026-12-02", measure: "end_users", country: "au", n: 2 },
+    { day: "2026-12-02", measure: "end_users", country: "AU", n: "1" },
+    { day: "2026-12-01", measure: "end_users", country: null, n: 4 },
+    { day: "2026-12-01", measure: "end_users", country: "Australia", n: 1 },
+    { day: "2026-12-01", measure: "end_users", country: "GB", n: 1 },
+    { day: "2026-12-01", measure: "business_accounts", country: "AU", n: 1 },
+    { day: "2026-12-03", measure: "business_accounts", country: "AU", n: 0 },
+  ]);
+  for (const r of rows) same(r, ["day", "country", "measure", "n"]);
+  assert.deepEqual(rows.map((r) => [r.day, r.measure, r.country, r.n]), [
+    ["2026-12-01", "business_accounts", "AU", 1],
+    ["2026-12-01", "end_users", "GB", 1],
+    ["2026-12-01", "end_users", null, 5],
+    ["2026-12-02", "end_users", "AU", 3],
+  ]);
+  assert.deepEqual([...MEASURES].sort(), ["business_accounts", "end_users"]);
+});
+
+test("counts route: 401 without the key, 400 on a bad range, before any database read", async () => {
+  // Load the real route under plain Node: "server-only" is empty, "@/..." is src/, and
+  // extensionless imports inside src/ are .ts files (next/server is next/server.js).
+  registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === "server-only") return { url: "data:text/javascript,", shortCircuit: true };
+      if (specifier === "next/server") return next("next/server.js", context);
+      if (specifier.startsWith("@/")) return next(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context);
+      if (specifier.startsWith(".") && context.parentURL?.includes("/src/") && !/\.[a-z]+$/.test(specifier)) return next(`${specifier}.ts`, context);
+      return next(specifier, context);
+    },
+  });
+  process.env.NEXBOARD_API_KEY = "test-key";
+  const { GET } = await import("../src/app/api/nexboard/counts/route.ts");
+  const url = "https://nexus.test/api/nexboard/counts/";
+  const noKey = await GET(new Request(url));
+  assert.equal(noKey.status, 401);
+  assert.deepEqual(await noKey.json(), { error: "Unauthorized" });
+  const bad = await GET(new Request(`${url}?from=2026-12-10&to=2026-12-01`, { headers: { "x-api-key": "test-key" } }));
+  assert.equal(bad.status, 400);
+  assert.equal(bad.headers.get("cache-control"), "no-store");
+  assert.ok(typeof (await bad.json()).error === "string");
 });
