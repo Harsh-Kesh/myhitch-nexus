@@ -43,7 +43,7 @@ test.describe("WCAG 2.2 AA — public surfaces", () => {
     "/creators",
     "/channel/ch_mara",
     "/video/vid_saltmarsh",
-    "/auth/login",
+    "/auth/login/password/",
     "/auth/register",
     "/sitemap",
   ];

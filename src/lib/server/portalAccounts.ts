@@ -17,8 +17,8 @@
 // service-role key — server-only). Selects the account id and its status flags only,
 // never bank details.
 import "server-only";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { queryOne } from "./db";
+import { getPortalDb } from "./portalDb";
 
 export type PortalAccountMissing =
   /** PORTAL_SUPABASE_URL / PORTAL_SUPABASE_SERVICE_ROLE_KEY aren't set. */
@@ -35,17 +35,6 @@ export type PortalAccountMissing =
 export type PortalConnectedAccount =
   | { found: true; accountId: string }
   | { found: false; reason: PortalAccountMissing };
-
-let portalClient: SupabaseClient | null = null;
-
-function getPortalDb(): SupabaseClient | null {
-  if (portalClient) return portalClient;
-  const url = process.env.PORTAL_SUPABASE_URL;
-  const key = process.env.PORTAL_SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  portalClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  return portalClient;
-}
 
 /** The Business Portal connected account (acct_...) that sells `organizationId`'s videos,
  * or why there isn't one. */

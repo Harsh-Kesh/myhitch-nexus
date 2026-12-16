@@ -1,69 +1,46 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  IconArrowLeft,
-  IconBrandApple,
-  IconMail,
-  IconShieldLock,
-} from "@tabler/icons-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
+import { useEffect, useRef, useState } from "react";
 import { NexusMark } from "@/components/layout/logo";
-import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input, PasswordInput } from "@/components/ui/field";
-import { useToast } from "@/components/ui/toast";
-import { useLogin } from "@/lib/mock-api/hooks";
+import { beginPortalState, safeNextPath } from "@/lib/portalSsoState";
 
-import { GoogleSignInButton } from "@/components/auth/google-sign-in";
+const PORTAL = process.env.NEXT_PUBLIC_PORTAL_URL; // literal reference so Next.js inlines it
 
-const schema = z.object({
-  email: z.string().min(1, "Enter your email address").email("That does not look like an email address"),
-  password: z.string().min(8, "Passwords are at least 8 characters"),
-  remember: z.boolean().optional(),
-});
+/**
+ * "Sign in with MYHitch Business" launcher. Every MYHitch site signs in through the one
+ * MYHitch Business portal: mint a login-CSRF `state` and a PKCE verifier (kept in this
+ * browser), then send the browser to the portal's /api/sso/nexus with the state and the
+ * verifier's S256 challenge. The portal sends it back to /auth/callback/ with a one-time
+ * ticket. Forwards no other query parameter to the portal except mode=signup.
+ *
+ * The old email/password form lives on at /auth/login/password/ for existing Nexus-only
+ * accounts.
+ */
+export default function PortalLoginPage() {
+  const started = useRef(false); // React Strict Mode runs effects twice in dev
+  const [error, setError] = useState(PORTAL ? "" : "MYHitch sign-in isn't configured yet.");
 
-type FormValues = z.infer<typeof schema>;
+  useEffect(() => {
+    if (started.current || !PORTAL) return;
+    started.current = true;
 
-export default function LoginPage() {
-  const router = useRouter();
-  const { toast } = useToast();
-  const login = useLogin();
+    const params = new URLSearchParams(window.location.search);
+    // Remember where the person was heading (e.g. /auth/login/?callbackUrl=/live/123/).
+    const next = safeNextPath(params.get("callbackUrl") ?? params.get("next"));
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<FormValues>({
-    resolver: zodResolver(schema),
-    defaultValues: { email: "mara@marasolace.example", password: "prototype", remember: true },
-  });
-
-  const onSubmit = async (values: FormValues) => {
-    try {
-      const user = await login.mutateAsync({
-        email: values.email,
-        password: values.password,
-        remember: values.remember,
-      });
-      toast({ title: "Signed in" });
-      if (user.mustChangePassword) {
-        router.push("/auth/set-password");
-      } else if (user.profiles && user.profiles.length > 1) {
-        router.push("/switch-profile");
-      } else {
-        router.push("/");
+    void beginPortalState(next ? { next } : {}).then((begun) => {
+      if (!begun) {
+        setError("Your browser blocked secure sign-in storage. Enable site data and try again.");
+        return;
       }
-    } catch (err) {
-      toast({
-        title: "Couldn't sign you in",
-        description: err instanceof Error ? err.message : "Something went wrong.",
-        tone: "error",
-      });
-    }
-  };
+      const target = new URL("/api/sso/nexus", PORTAL);
+      target.searchParams.set("state", begun.state);
+      if (begun.challenge) target.searchParams.set("code_challenge", begun.challenge);
+      if (params.get("mode") === "signup") target.searchParams.set("mode", "signup");
+      window.location.replace(target.toString());
+    });
+  }, []);
 
   return (
     <div>
@@ -72,82 +49,19 @@ export default function LoginPage() {
           <NexusMark className="h-16 w-auto" />
         </Link>
       </div>
-
-      <Link
-        href="/"
-        className="group mb-5 inline-flex items-center gap-2 text-sm font-medium text-fg-muted transition-colors hover:text-fg"
-      >
-        <IconArrowLeft className="size-4 transition-transform group-hover:-translate-x-1" />
-        <span>Back to Home</span>
-      </Link>
-
-      <h1 className="font-display text-3xl font-bold text-fg sm:text-4xl">Sign in</h1>
-      <p className="mt-1.5 text-sm text-fg-muted">
-        New here?{" "}
-        <Link href="/auth/register" className="font-medium text-accent hover:underline">
-          Create an account
+      <h1 className="font-display text-3xl font-bold text-fg sm:text-4xl">Sign in with MYHitch Business</h1>
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {error}
+        </p>
+      ) : (
+        <p className="mt-3 text-sm text-fg-muted">Redirecting to MYHitch sign-in…</p>
+      )}
+      <p className="mt-6 text-sm text-fg-muted">
+        <Link href="/auth/login/password/" className="font-medium text-accent hover:underline">
+          Sign in with a Nexus email and password instead
         </Link>
       </p>
-
-      <div className="mt-6 grid gap-2 sm:grid-cols-2">
-        <GoogleSignInButton />
-        <Button
-          variant="secondary"
-          onClick={() =>
-            toast({ title: "Sign in with Apple requires Apple Developer Program ($99/yr)", tone: "info" })
-          }
-        >
-          <IconBrandApple />
-          Continue with Apple
-        </Button>
-      </div>
-
-      <div className="my-6 flex items-center gap-3">
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-2xs text-fg-subtle">or</span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
-
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        <Field label="Email address" htmlFor="email" error={errors.email?.message} required>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            leading={<IconMail />}
-            invalid={Boolean(errors.email)}
-            {...register("email")}
-          />
-        </Field>
-
-        <Field
-          label="Password"
-          htmlFor="password"
-          error={errors.password?.message}
-          required
-          aside={
-            <Link href="#" className="text-accent hover:underline">
-              Forgot password?
-            </Link>
-          }
-        >
-          <PasswordInput
-            id="password"
-            autoComplete="current-password"
-            leading={<IconShieldLock />}
-            invalid={Boolean(errors.password)}
-            {...register("password")}
-          />
-        </Field>
-
-        <Checkbox label="Keep me signed in on this device" {...register("remember")} />
-
-        <Button type="submit" variant="primary" block loading={login.isPending}>
-          Sign in
-        </Button>
-      </form>
-
-
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "@/lib/mock-api/hooks";
+import { portalLogoutUrl } from "@/lib/portalSsoState";
 import { cn } from "@/lib/utils";
 import { NexusMark } from "./logo";
 
@@ -51,7 +52,15 @@ export function WorkspaceShell({
   React.useEffect(() => setOpen(false), [pathname]);
 
   const handleSignOut = () => {
-    logout.mutate(undefined, { onSuccess: () => router.push("/") });
+    logout.mutate(undefined, {
+      // Then end the MYHitch portal session too, or the next sign-in would come straight
+      // back into this account. The portal returns to Nexus's home page.
+      onSuccess: () => {
+        const portalLogout = portalLogoutUrl();
+        if (portalLogout) window.location.assign(portalLogout);
+        else router.push("/");
+      },
+    });
   };
 
   const rail = (

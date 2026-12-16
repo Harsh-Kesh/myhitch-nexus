@@ -41,6 +41,7 @@ import {
   useSubscriptions,
   useSwitchProfile,
 } from "@/lib/mock-api/hooks";
+import { portalLogoutUrl } from "@/lib/portalSsoState";
 import type { ViewerProfile } from "@/lib/mock-api/types";
 import { useSlidingThumb } from "@/components/ui/choice";
 import { cn, relativeTime } from "@/lib/utils";
@@ -146,7 +147,13 @@ export function SiteHeader() {
 
   const handleLogout = () => {
     logout.mutate(undefined, {
-      onSuccess: () => router.push("/"),
+      // Then end the MYHitch portal session too, or the next sign-in would come straight
+      // back into this account. The portal returns to Nexus's home page.
+      onSuccess: () => {
+        const portalLogout = portalLogoutUrl();
+        if (portalLogout) window.location.assign(portalLogout);
+        else router.push("/");
+      },
     });
   };
 
