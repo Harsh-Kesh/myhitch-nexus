@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { paymentRows, planItemId, parsePaging, sinceSorted, subscriptionRows } from "../src/lib/nexboard/revenueRows.ts";
 import { catalogueItems, plansData, parseChange, refusal, sameChange, switchable } from "../src/lib/nexboard/planRules.ts";
 import {
-  copyrightMatter, documentsOf, handTyped, listed, matterItem, pagePath, parseDecision, parseDocument, reportMatter, statusOf,
+  copyrightMatter, documentsOf, handTyped, listed, matterItem, noticeDue, noticeEmail, noticeLate, noticeRecipients, pagePath, parseDecision,
+  parseDocument, reportMatter, runNotices, statusOf,
 } from "../src/lib/nexboard/legalRules.ts";
 import { PLAN_CATALOG, PLAN_TEXT, TIP_PLATFORM_FEE_BP } from "../src/lib/planCatalog.ts";
 import { countryOf, countsData, isTestOrStaffEmail, MEASURES, parseRange } from "../src/lib/nexboard/countRules.ts";
@@ -227,6 +228,74 @@ test("decisions: checked before anything is done", () => {
   assert.ok("error" in parseDecision({ decisionId: "d1", action: "explode" }));
   assert.ok("error" in parseDecision({ action: "uphold" }));
   assert.ok("error" in parseDecision({ decisionId: "d1", action: "refund", amountCents: 1.5 }));
+});
+
+// --- notices of a changed legal document (noticeDays) --------------------------
+
+const NDAY = 86_400_000;
+const NNOW = Date.parse("2026-12-17T00:00:00Z");
+const nat = (days) => new Date(NNOW + days * NDAY).toISOString();
+const nver = (over = {}) => ({
+  document_id: "11111111-1111-4111-8111-111111111111", version: 2, platform: "nexus", type: "terms_of_use", title: "Terms of Use",
+  country: "AU", language: "en", effective_from: nat(30), received_at: nat(-1), sha256: "0".repeat(64),
+  summary_of_changes: "Clause 4 now covers refunds.", acceptance: "new_users", notice_days: 30, ...over,
+});
+const nacct = (id, email, over = {}) => ({ id, email, status: "active", created_at: nat(-10), publisher: false, ...over });
+
+/** legal_notices in memory, one document version. */
+function noticeStore(versions, accounts) {
+  const rows = new Map();
+  return {
+    rows,
+    dueVersions: async () => versions,
+    accounts: async () => accounts,
+    noticed: async () => [...rows.keys()],
+    retry: async (v, limit) => [...rows.values()].filter((r) => r.status === "failed" && r.attempts < 5).slice(0, limit)
+      .map((r) => (Object.assign(r, { status: "sending", attempts: r.attempts + 1 }), { email: r.email, accountId: r.accountId })),
+    claim: async (v, r) => (rows.has(r.email) ? false : (rows.set(r.email, { ...r, status: "sending", attempts: 1 }), true)),
+    mark: async (v, email, sent) => void (rows.get(email).status = sent ? "sent" : "failed"),
+  };
+}
+
+test("notices: due before effectiveFrom only, with a summary, for a document Nexus shows; late under noticeDays", () => {
+  assert.equal(noticeDue(nver(), NNOW), true);
+  assert.equal(noticeDue(nver({ effective_from: nat(-1) }), NNOW), false);
+  assert.equal(noticeDue(nver({ notice_days: 0 }), NNOW), false);
+  assert.equal(noticeDue(nver({ summary_of_changes: null }), NNOW), false);
+  assert.equal(noticeDue(nver({ platform: "pass" }), NNOW), false);
+  assert.equal(noticeLate(nver({ effective_from: nat(31) }), NNOW), false);
+  assert.equal(noticeLate(nver({ effective_from: nat(10) }), NNOW), true);
+});
+
+test("notices: existing accounts, not closed, not noticed before; a publisher's agreement only to publishers", () => {
+  const accounts = [nacct("a", "A@x.org"), nacct("b", "b@x.org", { status: "closed" }), nacct("c", "c@x.org", { created_at: nat(0) }),
+    nacct("d", "d@x.org"), nacct("e", "e@x.org", { publisher: true, status: "suspended" })];
+  assert.deepEqual(noticeRecipients(accounts, ["d@x.org"], nver()), [{ accountId: "a", email: "a@x.org" }, { accountId: "e", email: "e@x.org" }]);
+  assert.deepEqual(noticeRecipients(accounts, [], nver({ type: "creator_agreement" })).map((r) => r.accountId), ["e"]);
+  const m = noticeEmail(nver({ summary_of_changes: "<b>x</b>", effective_from: "2027-01-15T14:00:00Z" }), "https://n.test/terms/");
+  assert.match(m.text, /16 January 2027/);
+  assert.match(m.html, /&lt;b&gt;x&lt;\/b&gt;/);
+});
+
+test("notices: once only, failed sends retried, nothing claimed without a mailer, batch limit", async () => {
+  const accounts = [nacct("a", "a@x.org"), nacct("b", "b@x.org"), nacct("c", "c@x.org")];
+  const url = () => "https://n.test/terms/";
+  const none = noticeStore([nver()], accounts);
+  assert.equal((await runNotices(none, null, url, { now: NNOW })).waiting, 3);
+  assert.equal(none.rows.size, 0, "no mailer: no one is marked, so all are emailed once there is one");
+
+  const s = noticeStore([nver()], accounts);
+  s.rows.set("c@x.org", { email: "c@x.org", accountId: "c", status: "sending", attempts: 1 }); // another run holds it
+  const sent = [];
+  let fail = "b@x.org";
+  const send = async (to) => (to === fail ? { sent: false } : (sent.push(to), { sent: true }));
+  assert.deepEqual(await runNotices(s, send, url, { now: NNOW, batch: 1 }), { versions: 1, sent: 1, failed: 0, late: 0, waiting: 0 });
+  assert.deepEqual(await runNotices(s, send, url, { now: NNOW }), { versions: 1, sent: 0, failed: 1, late: 0, waiting: 0 });
+  fail = null;
+  assert.deepEqual(await runNotices(s, send, url, { now: NNOW }), { versions: 1, sent: 1, failed: 0, late: 0, waiting: 0 });
+  assert.deepEqual(await runNotices(s, send, url, { now: NNOW }), { versions: 1, sent: 0, failed: 0, late: 0, waiting: 0 });
+  assert.deepEqual(sent, ["a@x.org", "b@x.org"]);
+  assert.equal((await runNotices(noticeStore([nver()], accounts), send, url, { now: NNOW + 31 * NDAY })).versions, 0, "not after it applies");
 });
 
 // --- counts_v1 -----------------------------------------------------------------
