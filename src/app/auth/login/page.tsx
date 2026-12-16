@@ -69,7 +69,7 @@ export default function LoginPage() {
     <div>
       <div className="mb-6">
         <Link href="/" className="inline-block" aria-label="MYHitch Nexus Home">
-          <NexusMark className="h-10 w-auto" />
+          <NexusMark className="h-16 w-auto" />
         </Link>
       </div>
 
@@ -81,7 +81,7 @@ export default function LoginPage() {
         <span>Back to Home</span>
       </Link>
 
-      <h1 className="font-display text-2xl font-semibold text-fg">Sign in</h1>
+      <h1 className="font-display text-3xl font-bold text-fg sm:text-4xl">Sign in</h1>
       <p className="mt-1.5 text-sm text-fg-muted">
         New here?{" "}
         <Link href="/auth/register" className="font-medium text-accent hover:underline">
@@ -104,7 +104,7 @@ export default function LoginPage() {
 
       <div className="my-6 flex items-center gap-3">
         <span className="h-px flex-1 bg-border" />
-        <span className="text-2xs uppercase tracking-wide text-fg-subtle">or</span>
+        <span className="text-2xs text-fg-subtle">or</span>
         <span className="h-px flex-1 bg-border" />
       </div>
 

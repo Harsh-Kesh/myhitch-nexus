@@ -104,7 +104,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         className={cn(
-          "relative z-10 w-full rounded-t-lg border border-border bg-surface shadow-lg animate-slide-up sm:rounded-lg",
+          "relative z-10 w-full rounded-t-lg border border-border-strong/60 bg-surface shadow-lg animate-slide-up sm:rounded-lg",
           SIZES[size],
         )}
       >
@@ -115,7 +115,7 @@ export function Modal({
                 <h2
                   id={titleId}
                   className={cn(
-                    "font-display text-base font-semibold",
+                    "font-display text-xl font-semibold",
                     tone === "danger" ? "text-danger" : "text-fg",
                   )}
                 >

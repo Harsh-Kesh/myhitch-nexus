@@ -271,7 +271,7 @@ export default function RegisterPage() {
     <div>
       <div className="mb-6">
         <Link href="/" className="inline-block" aria-label="MYHitch Nexus Home">
-          <NexusMark className="h-10 w-auto" />
+          <NexusMark className="h-16 w-auto" />
         </Link>
       </div>
 
@@ -284,7 +284,7 @@ export default function RegisterPage() {
       </Link>
 
       <div className="mb-6">
-        <h1 className="font-display text-2xl font-semibold text-fg">
+        <h1 className="font-display text-3xl font-bold text-fg sm:text-4xl">
           Create your account
         </h1>
         <p className="mt-1.5 text-sm text-fg-muted">
@@ -299,7 +299,7 @@ export default function RegisterPage() {
         </div>
         <div className="my-5 flex items-center gap-3">
           <span className="h-px flex-1 bg-border" />
-          <span className="text-2xs uppercase tracking-wide text-fg-subtle">or continue with step-by-step registration</span>
+          <span className="text-2xs text-fg-subtle">or continue with step-by-step registration</span>
           <span className="h-px flex-1 bg-border" />
         </div>
       </div>
@@ -378,7 +378,7 @@ export default function RegisterPage() {
 
             <div className="flex items-center gap-3">
               <span className="h-px flex-1 bg-border" />
-              <span className="text-2xs uppercase tracking-wide text-fg-subtle">
+              <span className="text-2xs text-fg-subtle">
                 or use email
               </span>
               <span className="h-px flex-1 bg-border" />
@@ -744,7 +744,7 @@ export default function RegisterPage() {
             </Field>
 
             <div className="space-y-4 rounded-lg border border-border p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+              <p className="text-xs font-semibold text-fg-subtle">
                 Notifications
               </p>
               <Switch
@@ -760,7 +760,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-4 rounded-lg border border-border p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+              <p className="text-xs font-semibold text-fg-subtle">
                 Privacy
               </p>
               <Switch
@@ -778,7 +778,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-4 rounded-lg border border-border p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+              <p className="text-xs font-semibold text-fg-subtle">
                 Parental controls
               </p>
               <Switch

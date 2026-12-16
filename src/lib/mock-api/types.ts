@@ -227,8 +227,12 @@ export interface Video {
    * transcoding is still blocked on a Mux account) — "none" for every seeded/mock video. */
   processingStatus?: "none" | "awaiting_transcode";
   posterGradient: [string, string];
+  /** Upright poster where the title has one, otherwise its wide frame. */
   thumbnailUrl?: string;
+  /** Wide backdrop. */
   heroUrl?: string;
+  /** Genre names, from the title's categories. */
+  genres?: string[];
   durationSeconds: number;
   releaseDate: string;
   publishedAt: string | null;

@@ -163,7 +163,7 @@ export function SitemapClient() {
     liveEvents.length;
 
   return (
-    <div className="mx-auto max-w-[110rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[110rem] px-4 py-8 sm:px-6 lg:px-10">
       {/* Header Banner */}
       <div className="rounded-2xl border border-border bg-gradient-to-br from-surface via-surface-2 to-surface-3 p-6 sm:p-10">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">

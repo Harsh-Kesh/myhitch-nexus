@@ -87,7 +87,7 @@ export default function VerifyPage() {
         <IconMailFast className="size-5" />
       </span>
 
-      <h1 className="mt-4 font-display text-2xl font-semibold text-fg">
+      <h1 className="mt-4 font-display text-3xl font-bold text-fg sm:text-4xl">
         Confirm it is you
       </h1>
       <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">

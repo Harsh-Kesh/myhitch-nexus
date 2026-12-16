@@ -1,6 +1,16 @@
 import { assetPath, cn } from "@/lib/utils";
 
-export function NexusMark({ className }: { className?: string }) {
+/** `onDark` forces the white lettering for use over artwork in either theme. */
+export function NexusMark({ className, onDark }: { className?: string; onDark?: boolean }) {
+  if (onDark) {
+    return (
+      <img
+        src={assetPath("/images/brand/logo-dark.png")}
+        alt="MYHitch Nexus Logo"
+        className={cn("shrink-0 object-contain", className)}
+      />
+    );
+  }
   return (
     <>
       <img

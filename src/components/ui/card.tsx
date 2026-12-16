@@ -11,9 +11,9 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-lg border border-border bg-surface",
+        "rounded-lg border border-border bg-surface/80",
         interactive &&
-          "transition-colors hover:border-border-strong hover:bg-surface-2",
+          "transition-[transform,border-color,background-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-accent hover:bg-surface-2 hover:shadow-[0_20px_40px_-20px_rgb(var(--nx-accent)/0.55)]",
         className,
       )}
       {...props}
@@ -26,6 +26,7 @@ export function CardHeader({
   title,
   description,
   action,
+  children,
   ...props
 }: Omit<React.HTMLAttributes<HTMLDivElement>, "title"> & {
   // Omit the DOM `title` attribute so this can accept a node, not just a string.
@@ -43,11 +44,12 @@ export function CardHeader({
     >
       <div className="min-w-0">
         {title ? (
-          <h3 className="text-sm font-semibold text-fg">{title}</h3>
+          <h3 className="text-base font-semibold text-fg">{title}</h3>
         ) : null}
         {description ? (
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">{description}</p>
         ) : null}
+        {children}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
@@ -106,14 +108,14 @@ export function Stat({
   const negative = typeof delta === "number" && (invertDelta ? delta > 0 : delta < 0);
 
   return (
-    <div className={cn("rounded-lg border border-border bg-surface p-4", className)}>
+    <div className={cn("rounded-lg border border-border bg-surface/80 p-5", className)}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
+        <p className="text-sm font-medium text-fg-muted">
           {label}
         </p>
         {icon ? <span className="text-fg-subtle [&_svg]:size-4">{icon}</span> : null}
       </div>
-      <p className="mt-2 font-display text-2xl font-semibold text-fg nx-tnum">
+      <p className="nx-wide mt-2 font-display text-3xl font-semibold text-fg nx-tnum">
         {value}
       </p>
       <div className="mt-1 flex items-center gap-2">
@@ -155,7 +157,7 @@ export function SectionHeader({
   return (
     <div className={cn("flex items-end justify-between gap-4", className)}>
       <div className="min-w-0">
-        <Tag className="font-display text-lg font-semibold text-fg sm:text-xl">
+        <Tag className="font-display text-xl font-semibold text-fg sm:text-2xl">
           {title}
         </Tag>
         {description ? (

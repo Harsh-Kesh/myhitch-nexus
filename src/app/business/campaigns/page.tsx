@@ -275,7 +275,7 @@ export default function CampaignsPage() {
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-border bg-surface-2 p-2.5">
-      <p className="text-2xs uppercase tracking-wide text-fg-subtle">{label}</p>
+      <p className="text-2xs text-fg-subtle">{label}</p>
       <p className="mt-0.5 text-sm font-semibold text-fg nx-tnum">{value}</p>
     </div>
   );

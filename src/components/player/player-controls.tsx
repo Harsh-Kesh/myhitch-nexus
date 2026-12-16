@@ -143,7 +143,7 @@ export function PlayerControls({
             if (event.key === "Home") controls.seek(0);
             if (event.key === "End") controls.seek(state.duration);
           }}
-          className="relative h-4 cursor-pointer touch-none"
+          className="relative h-6 -my-1 cursor-pointer touch-none"
         >
           <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover/scrub:h-1.5">
             <div

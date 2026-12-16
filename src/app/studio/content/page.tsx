@@ -33,6 +33,7 @@ import {
 import type { VideoDetailsPatch } from "@/lib/mock-api";
 import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
 import type { AccessModel, AgeRating, ContentStatus, Video } from "@/lib/mock-api/types";
+import { artworkStyle } from "@/lib/artwork";
 import {
   compactNumber,
   formatDate,
@@ -88,9 +89,7 @@ export default function StudioContentPage() {
           <span
             aria-hidden
             className="relative h-10 w-[4.5rem] shrink-0 rounded"
-            style={{
-              backgroundImage: `linear-gradient(140deg, ${row.posterGradient[0]}, ${row.posterGradient[1]})`,
-            }}
+            style={artworkStyle(row)}
           >
             <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] text-white nx-tnum">
               {formatDuration(row.durationSeconds)}

@@ -1,13 +1,51 @@
 "use client";
 
 import * as React from "react";
-import { assetPath, cn, hashString } from "@/lib/utils";
+import { artworkUri, letterTitle } from "@/lib/artwork";
+import { assetPath, cn } from "@/lib/utils";
+
+// The repo's stand-in SVGs are flat gradients; a drawn scene replaces them.
+const PLACEHOLDER = /^\/images\/(banners|categories|heroes|live|thumbnails)\/[^/]+\.svg$/;
+
+// The shipped key art has a .webp beside each .jpg at about a tenth of the weight.
+const lighter = (src: string) =>
+  src.replace(/^(\/images\/(?:heroes|thumbnails)\/[^/]+)\.jpg$/, "$1.webp");
+
+/** Nothing to show: no address, or one of the flat stand-ins. */
+const isBlank = (src?: string | null) => !src || PLACEHOLDER.test(src);
+
+/** A title's best picture for the shape it is going into. */
+export function artFor(
+  video: { thumbnailUrl?: string | null; heroUrl?: string | null },
+  shape: "upright" | "wide",
+): string | undefined {
+  const order =
+    shape === "upright" ? [video.thumbnailUrl, video.heroUrl] : [video.heroUrl, video.thumbnailUrl];
+  return order.find((src) => !isBlank(src)) ?? order.find(Boolean) ?? undefined;
+}
+
+// TMDB serves every picture at several widths: ask for the one that fits.
+const TMDB = /^(https:\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//;
+const fitted = (src: string, width: string) => src.replace(TMDB, `$1${width}/`);
+
+interface Focus {
+  scale: number;
+  origin: string;
+}
 
 /**
- * All artwork in this build is generated, not fetched — see §12. A poster is a
- * deterministic gradient plus a low-contrast geometric motif derived from the
- * title, so every card looks distinct without a single network request.
+ * The launch catalogue's key art has titles and credits printed into it, which
+ * fight with the title set over a hero and lose their edges in an upright crop.
+ * These frame the picture instead of the lettering. Anything not listed is shown
+ * as supplied.
  */
+const KEY_ART: Array<{ match: RegExp; hero: Focus; upright: Focus }> = [
+  { match: /vid_helio_aurora/, hero: { scale: 1.6, origin: "78% 66%" }, upright: { scale: 1.5, origin: "40% 62%" } },
+  { match: /vid_ledger_water/, hero: { scale: 1.6, origin: "100% 59%" }, upright: { scale: 1.45, origin: "72% 46%" } },
+  { match: /vid_orbit_session/, hero: { scale: 1.42, origin: "60% 100%" }, upright: { scale: 1.45, origin: "50% 94%" } },
+  { match: /vid_saltmarsh/, hero: { scale: 2, origin: "90% 27%" }, upright: { scale: 1.75, origin: "86% 34%" } },
+];
+
 export interface PosterProps {
   gradient: [string, string];
   seed: string;
@@ -18,8 +56,21 @@ export interface PosterProps {
   src?: string;
   alt?: string;
   imgClassName?: string;
+  contentType?: string;
+  lettering?: string;
+  /** Above-the-fold artwork loads straight away instead of lazily. */
+  priority?: boolean;
+  /** Full-bleed behind its own heading: frame the picture, not its printed title. */
+  hero?: boolean;
+  /** Only its colours will be seen, so a very small copy is enough. */
+  ambient?: boolean;
 }
 
+/**
+ * A title's artwork: its own image when it has one, otherwise a scene drawn
+ * from its id (lib/artwork.ts). Pass `lettering` to set the title on an upright
+ * poster the way a printed one would carry it.
+ */
 export function Poster({
   gradient,
   seed,
@@ -30,13 +81,14 @@ export function Poster({
   src,
   alt = "",
   imgClassName,
+  contentType,
+  lettering,
+  priority,
+  hero,
+  ambient,
 }: PosterProps) {
   const [imageError, setImageError] = React.useState(false);
-  const hash = hashString(seed);
-  const angle = 100 + (hash % 80);
-  const motif = hash % 4;
-  const cx = 20 + (hash % 60);
-  const cy = 20 + ((hash >> 3) % 60);
+  React.useEffect(() => setImageError(false), [src]);
 
   const ratioClass = {
     video: "aspect-video",
@@ -46,82 +98,95 @@ export function Poster({
     none: "",
   }[ratio];
 
-  const hasValidImage = Boolean(src) && !imageError;
+  const hasValidImage = !isBlank(src) && !imageError;
+  const shape = ratio === "poster" ? "tall" : ratio === "square" ? "square" : "wide";
+  const art = React.useMemo(
+    () => (hasValidImage ? "" : artworkUri({ seed, gradient, contentType, shape })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- gradient is a fresh array each render
+    [hasValidImage, seed, gradient?.[0], contentType, shape],
+  );
+
+  const upright = ratio === "poster" || ratio === "square";
+  const keyArt = hasValidImage && (hero || upright) ? KEY_ART.find((entry) => entry.match.test(src!)) : undefined;
+  const focus = keyArt ? (hero ? keyArt.hero : keyArt.upright) : undefined;
+
+  const imageClass =
+    "absolute inset-0 size-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.07]";
 
   return (
+    // Whatever sits on artwork sits on something dark, in either theme.
     <div
-      className={cn(
-        "relative overflow-hidden bg-surface-2",
-        ratioClass,
-        className,
-      )}
-      style={{
-        backgroundImage: `linear-gradient(${angle}deg, ${gradient[0]}, ${gradient[1]})`,
-      }}
+      data-surface="cinema"
+      className={cn("relative overflow-hidden bg-surface-2", ratioClass, className)}
     >
       {hasValidImage ? (
-        <img
-          src={assetPath(src!)}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          onError={() => setImageError(true)}
-          className={cn(
-            "absolute inset-0 size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105",
-            imgClassName,
-          )}
-        />
+        <>
+          <img
+            src={assetPath(fitted(lighter(src!), hero ? "w1920_and_h1080_bestv2" : ambient ? "w300" : upright ? "w500" : "w780"))}
+            alt={alt}
+            loading={priority || ambient ? "eager" : "lazy"}
+            decoding="async"
+            onError={() => setImageError(true)}
+            className={cn(imageClass, imgClassName, focus && "!transform-none")}
+            style={
+              focus
+                ? {
+                    scale: String(focus.scale),
+                    transformOrigin: focus.origin,
+                    objectPosition: focus.origin,
+                  }
+                : undefined
+            }
+          />
+          {focus && !hero && lettering ? <Lettering title={lettering} /> : null}
+        </>
       ) : (
-        <svg
-          aria-hidden
-          viewBox="0 0 100 100"
-          preserveAspectRatio="xMidYMid slice"
-          className={cn("absolute inset-0 size-full opacity-[0.16]", overlayClassName)}
-        >
-          {motif === 0 ? (
-            <>
-              <circle cx={cx} cy={cy} r="34" fill="none" stroke="white" strokeWidth="0.6" />
-              <circle cx={cx} cy={cy} r="22" fill="none" stroke="white" strokeWidth="0.6" />
-              <circle cx={cx} cy={cy} r="10" fill="none" stroke="white" strokeWidth="0.6" />
-            </>
-          ) : null}
-          {motif === 1 ? (
-            <g stroke="white" strokeWidth="0.5">
-              {Array.from({ length: 9 }, (_, index) => (
-                <line
-                  key={index}
-                  x1={index * 12 - 20}
-                  y1="-10"
-                  x2={index * 12 + 30}
-                  y2="110"
-                />
-              ))}
-            </g>
-          ) : null}
-          {motif === 2 ? (
-            <g fill="none" stroke="white" strokeWidth="0.55">
-              {Array.from({ length: 5 }, (_, index) => (
-                <rect
-                  key={index}
-                  x={10 + index * 6}
-                  y={10 + index * 6}
-                  width={80 - index * 12}
-                  height={80 - index * 12}
-                />
-              ))}
-            </g>
-          ) : null}
-          {motif === 3 ? (
-            <g stroke="white" strokeWidth="0.5" fill="none">
-              <path d={`M0 ${cy} Q 25 ${cy - 26} 50 ${cy} T 100 ${cy}`} />
-              <path d={`M0 ${cy + 14} Q 25 ${cy - 12} 50 ${cy + 14} T 100 ${cy + 14}`} />
-              <path d={`M0 ${cy + 28} Q 25 ${cy + 2} 50 ${cy + 28} T 100 ${cy + 28}`} />
-              <path d={`M0 ${cy - 14} Q 25 ${cy - 40} 50 ${cy - 14} T 100 ${cy - 14}`} />
-            </g>
-          ) : null}
-        </svg>
+        <>
+          <img
+            src={art}
+            alt=""
+            aria-hidden
+            decoding="async"
+            className={cn(imageClass, overlayClassName, imgClassName)}
+          />
+          {lettering ? <Lettering title={lettering} /> : null}
+        </>
       )}
       {children}
+    </div>
+  );
+}
+
+function Lettering({ title }: { title: string }) {
+  const lines = letterTitle(title);
+  let y = 0;
+  const rows = lines.map((line) => {
+    const cap = line.size * 100 * 0.72;
+    y += cap + (y === 0 ? 0 : 3.4);
+    return { ...line, y };
+  });
+  return (
+    <div
+      aria-hidden
+      className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-[8%] pb-[16%] pt-[30%]"
+    >
+      <svg viewBox={`0 0 100 ${y.toFixed(1)}`} className="block w-full overflow-visible">
+        {rows.map((row, index) => (
+          <text
+            key={index}
+            x="0"
+            y={row.y.toFixed(1)}
+            fill="#fff"
+            fontSize={(row.size * 100).toFixed(1)}
+            fontWeight="800"
+            textLength={row.text.length > 2 ? "100" : undefined}
+            lengthAdjust="spacingAndGlyphs"
+            style={{ fontStretch: `${row.stretch.toFixed(0)}%`, textTransform: "uppercase" }}
+          >
+            {row.text}
+          </text>
+        ))}
+      </svg>
     </div>
   );
 }

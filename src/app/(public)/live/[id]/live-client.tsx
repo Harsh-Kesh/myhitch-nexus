@@ -82,7 +82,7 @@ export function LiveViewerClient() {
 
   if (isLoading) {
     return (
-      <div className="px-4 py-6 sm:px-6 lg:px-8">
+      <div className="px-4 py-6 sm:px-6 lg:px-10">
         <div className="nx-skeleton aspect-video w-full rounded-lg" />
       </div>
     );
@@ -90,7 +90,7 @@ export function LiveViewerClient() {
 
   if (!event) {
     return (
-      <div className="px-4 py-16 sm:px-6 lg:px-8">
+      <div className="px-4 py-16 sm:px-6 lg:px-10">
         <EmptyState
           title="Stream not found"
           description="This event may have been cancelled or removed."
@@ -125,7 +125,7 @@ export function LiveViewerClient() {
     : messages.filter((message) => message.status === "visible");
 
   return (
-    <div className="mx-auto max-w-[110rem] px-0 pb-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[110rem] px-0 pb-10 sm:px-6 lg:px-10">
       {isCoHost ? (
         <div className="mb-3 rounded-lg border border-accent/30 bg-accent/10 p-3 flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
@@ -161,7 +161,7 @@ export function LiveViewerClient() {
               </Badge>
             </div>
 
-            <h1 className="mt-2.5 font-display text-2xl font-semibold text-fg sm:text-3xl">
+            <h1 className="nx-wide mt-3 font-display text-3xl font-bold leading-[1.05] text-fg sm:text-4xl xl:text-5xl">
               {event.title}
             </h1>
 
@@ -409,7 +409,7 @@ export function LiveViewerClient() {
                   description="Limits each viewer to one message every 30 seconds."
                 />
                 <div className="rounded-lg border border-border p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                  <p className="text-xs font-semibold text-fg-subtle">
                     Filter summary
                   </p>
                   <dl className="mt-2 space-y-1.5 text-sm">
@@ -665,7 +665,7 @@ function ScheduledSurface({ event }: { event: LiveEvent }) {
                   <p className="font-display text-2xl font-semibold text-fg nx-tnum sm:text-3xl">
                     {String(unit.value).padStart(2, "0")}
                   </p>
-                  <p className="text-2xs uppercase tracking-wide text-fg-subtle">
+                  <p className="text-2xs text-fg-subtle">
                     {unit.label}
                   </p>
                 </div>

@@ -11,7 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
-import { Avatar } from "@/components/ui/avatar";
+import { Avatar, avatarBackground } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -696,7 +696,7 @@ export default function ProfilePage() {
                     newGradient === index ? "ring-accent" : "ring-transparent",
                   )}
                   style={{
-                    backgroundImage: `linear-gradient(140deg, ${gradient[0]}, ${gradient[1]})`,
+                    backgroundImage: avatarBackground(gradient),
                   }}
                 />
               ))}

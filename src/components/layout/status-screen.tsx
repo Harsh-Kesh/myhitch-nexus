@@ -32,7 +32,7 @@ export function StatusScreen({
     <div className="flex min-h-dvh flex-col bg-bg">
       <header className="flex h-header shrink-0 items-center px-5 lg:px-8">
         <Link href="/" className="flex items-center gap-2" aria-label="MYHitch Nexus Home">
-          <NexusMark className="h-10 w-auto" />
+          <NexusMark className="h-16 w-auto" />
         </Link>
       </header>
 
@@ -51,7 +51,7 @@ export function StatusScreen({
             {icon}
           </span>
 
-          <h1 className="mt-5 font-display text-2xl font-semibold text-fg sm:text-3xl">
+          <h1 className="mt-5 nx-wide font-display text-3xl font-bold text-fg sm:text-5xl">
             {title}
           </h1>
 
@@ -91,7 +91,7 @@ export function StatusLinks({
 }) {
   return (
     <nav aria-label="Suggested pages" className="mt-8 border-t border-border pt-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+      <p className="text-xs font-semibold text-fg-subtle">
         Try one of these
       </p>
       <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2">

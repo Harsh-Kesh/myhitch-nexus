@@ -8,6 +8,7 @@ export default function EntertainmentPage() {
       title="Entertainment"
       description="Series, seasons, music sessions and recorded performance."
       lockedContentTypes={["entertainment"]}
+      layout="poster"
     />
   );
 }

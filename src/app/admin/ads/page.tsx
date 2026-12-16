@@ -176,7 +176,7 @@ export default function AdminAdsPage() {
                 <CardBody className="grid gap-5 lg:grid-cols-2">
                   <div className="space-y-3">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                      <p className="text-xs font-semibold text-fg-subtle">
                         Creatives ({campaign.creatives.length})
                       </p>
                       {campaign.creatives.length === 0 ? (
@@ -227,7 +227,7 @@ export default function AdminAdsPage() {
 
                   <div className="space-y-3">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                      <p className="text-xs font-semibold text-fg-subtle">
                         Targeting
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -245,7 +245,7 @@ export default function AdminAdsPage() {
                     </div>
 
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                      <p className="text-xs font-semibold text-fg-subtle">
                         Brand safety
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -371,7 +371,7 @@ export default function AdminAdsPage() {
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-border bg-surface-2 p-2">
-      <p className="text-2xs uppercase tracking-wide text-fg-subtle">{label}</p>
+      <p className="text-2xs text-fg-subtle">{label}</p>
       <p className="mt-0.5 text-sm font-semibold text-fg nx-tnum">{value}</p>
     </div>
   );

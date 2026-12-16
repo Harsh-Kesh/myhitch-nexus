@@ -36,10 +36,10 @@ export default function AccountLayout({
   return (
     <AuthGuard>
       <div className="mx-auto max-w-[86rem] px-4 py-6 sm:px-6 lg:px-8">
-        <h1 className="font-display text-2xl font-semibold text-fg sm:text-3xl">
+        <h1 className="nx-wide font-display text-3xl font-bold leading-none text-fg sm:text-5xl">
           Your account
         </h1>
-        <p className="mt-1.5 text-sm text-fg-muted">
+        <p className="mt-3 text-base text-fg-muted">
           Profiles, viewing activity, billing and preferences.
         </p>
         <NavTabs items={TABS} className="mt-5" />

@@ -37,7 +37,11 @@ import { VideoPlayer } from "@/components/player/video-player";
 import { AudioPlayer } from "@/components/player/audio-player";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, StatusBadge } from "@/components/ui/badge";
+import { ListenHere } from "@/components/music/track-card";
+import { isAudioTitle } from "@/components/music/music-player";
 import { Button } from "@/components/ui/button";
+import { RatingRing } from "@/components/video/rating-ring";
+import { artFor, Poster } from "@/components/video/poster";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, RailSkeleton } from "@/components/ui/empty-state";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
@@ -45,8 +49,16 @@ import { Tabs } from "@/components/ui/tabs";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/video/video-card";
-import { getVideoDownloadUrl, looksLikeRealId, recordProductLinkClick, submitVideoLead } from "@/lib/mock-api";
-import { CONTENT_TYPE_LABELS, categoryById } from "@/lib/mock-api/data/categories";
+import {
+  getVideoDownloadUrl,
+  looksLikeRealId,
+  recordProductLinkClick,
+  submitVideoLead,
+} from "@/lib/mock-api";
+import {
+  CONTENT_TYPE_LABELS,
+  categoryById,
+} from "@/lib/mock-api/data/categories";
 import {
   useAddVideoToPlaylist,
   useComments,
@@ -101,18 +113,25 @@ export function VideoDetailClient() {
   // from the raw URL param, or a real video's actions (rate, comment, buy, watchlist)
   // silently no-op or hit the wrong backend once the page itself is showing correctly.
   const videoId = video?.id ?? id;
-  const { data: currentUser, isLoading: isCurrentUserLoading } = useCurrentUser();
-  const { data: entitlement } = useEntitlement(videoId, currentUser?.id, !isCurrentUserLoading);
+  const { data: currentUser, isLoading: isCurrentUserLoading } =
+    useCurrentUser();
+  const { data: entitlement } = useEntitlement(
+    videoId,
+    currentUser?.id,
+    !isCurrentUserLoading,
+  );
   const { data: subscriptions = [] } = useSubscriptions();
   const { data: channel } = useChannel(video?.channelId ?? "");
-  const { data: related = [], isLoading: isRelatedLoading } = useRelatedVideos(videoId);
+  const { data: related = [], isLoading: isRelatedLoading } =
+    useRelatedVideos(videoId);
   const { data: comments = [] } = useComments(videoId);
   const { data: progress } = useWatchProgress(videoId);
   const { data: watchlist = [] } = useWatchlist();
   const { data: myRating } = useMyRating(videoId);
   const { data: following } = useIsFollowing(video?.channelId ?? "");
   const { data: realProductLinks = [] } = useVideoProductLinkCards(videoId);
-  const isBusinessChannel = channel?.kind === "business" || channel?.kind === "producer";
+  const isBusinessChannel =
+    channel?.kind === "business" || channel?.kind === "producer";
 
   const toggleWatchlist = useToggleWatchlist();
   const toggleFollow = useToggleFollow();
@@ -154,21 +173,31 @@ export function VideoDetailClient() {
     (async () => {
       if (checkout === "success" && sessionId) {
         try {
-          const res = await fetch(`/api/checkout/verify/?session_id=${encodeURIComponent(sessionId)}`);
-          const data = (await res.json()) as { granted?: boolean; error?: string };
+          const res = await fetch(
+            `/api/checkout/verify/?session_id=${encodeURIComponent(sessionId)}`,
+          );
+          const data = (await res.json()) as {
+            granted?: boolean;
+            error?: string;
+          };
           if (res.ok && data.granted) {
-            toast({ title: "Payment confirmed", description: "You can now watch this in full." });
+            toast({
+              title: "Payment confirmed",
+              description: "You can now watch this in full.",
+            });
           } else {
             toast({
               title: "Still confirming your payment",
-              description: "This can take a few seconds — refresh if it doesn't unlock shortly.",
+              description:
+                "This can take a few seconds — refresh if it doesn't unlock shortly.",
               tone: "info",
             });
           }
         } catch {
           toast({
             title: "Still confirming your payment",
-            description: "This can take a few seconds — refresh if it doesn't unlock shortly.",
+            description:
+              "This can take a few seconds — refresh if it doesn't unlock shortly.",
             tone: "info",
           });
         }
@@ -176,7 +205,11 @@ export function VideoDetailClient() {
         queryClient.invalidateQueries({ queryKey: qk.purchases });
         queryClient.invalidateQueries({ queryKey: qk.subscriptions });
       } else if (checkout === "cancelled") {
-        toast({ title: "Checkout cancelled", description: "No payment was taken.", tone: "info" });
+        toast({
+          title: "Checkout cancelled",
+          description: "No payment was taken.",
+          tone: "info",
+        });
       }
       router.replace(`/video/${id}/`, { scroll: false });
     })();
@@ -186,7 +219,9 @@ export function VideoDetailClient() {
   }, []);
 
   const [purchaseOpen, setPurchaseOpen] = React.useState(false);
-  const [pendingPlanChange, setPendingPlanChange] = React.useState<"premium" | "family" | null>(null);
+  const [pendingPlanChange, setPendingPlanChange] = React.useState<
+    "premium" | "family" | null
+  >(null);
   const [quoteOpen, setQuoteOpen] = React.useState(false);
   const [shareOpen, setShareOpen] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
@@ -198,7 +233,9 @@ export function VideoDetailClient() {
   const [liked, setLiked] = React.useState(false);
   const [downloaded, setDownloaded] = React.useState(false);
   const [offlineUrl, setOfflineUrl] = React.useState<string | null>(null);
-  const [downloadProgress, setDownloadProgress] = React.useState<number | null>(null);
+  const [downloadProgress, setDownloadProgress] = React.useState<number | null>(
+    null,
+  );
 
   React.useEffect(() => {
     if (!video?.id) return;
@@ -222,7 +259,10 @@ export function VideoDetailClient() {
           await removeDownload(video.id);
           setDownloaded(false);
           setOfflineUrl(null);
-          toast({ title: "Download removed", description: "This title was removed from your device." });
+          toast({
+            title: "Download removed",
+            description: "This title was removed from your device.",
+          });
         }
       }
       return;
@@ -238,19 +278,22 @@ export function VideoDetailClient() {
     const hasPremiumAccess =
       Boolean(
         entitlement?.granted &&
-          (entitlement.reason === "subscription" ||
-            entitlement.reason === "purchased" ||
-            entitlement.reason === "rented" ||
-            entitlement.reason === "owner"),
+        (entitlement.reason === "subscription" ||
+          entitlement.reason === "purchased" ||
+          entitlement.reason === "rented" ||
+          entitlement.reason === "owner"),
       ) ||
       subscriptions.some(
-        (s) => s.status === "active" && (s.plan === "premium" || s.plan === "family"),
+        (s) =>
+          s.status === "active" &&
+          (s.plan === "premium" || s.plan === "family"),
       );
 
     if (!hasPremiumAccess) {
       toast({
         title: "Nexus Premium Feature",
-        description: "Offline downloads are available with Nexus Premium and Family plans.",
+        description:
+          "Offline downloads are available with Nexus Premium and Family plans.",
         tone: "warning",
       });
       setPurchaseOpen(true);
@@ -305,7 +348,7 @@ export function VideoDetailClient() {
 
   if (isLoading || !entitlement) {
     return (
-      <div className="mx-auto max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[110rem] px-4 py-6 sm:px-6 lg:px-10">
         <div className="nx-skeleton aspect-video w-full rounded-lg" />
         <div className="nx-skeleton mt-5 h-8 w-2/3 rounded" />
       </div>
@@ -314,7 +357,7 @@ export function VideoDetailClient() {
 
   if (!video) {
     return (
-      <div className="px-4 py-16 sm:px-6 lg:px-8">
+      <div className="px-4 py-16 sm:px-6 lg:px-10">
         <EmptyState
           title="Video not found"
           description="This title may have been removed, or the link is wrong."
@@ -357,7 +400,10 @@ export function VideoDetailClient() {
     } catch (err) {
       toast({
         title: "Couldn't start checkout",
-        description: err instanceof Error ? err.message : "Something went wrong. Try again.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Something went wrong. Try again.",
         tone: "error",
       });
       return;
@@ -365,7 +411,8 @@ export function VideoDetailClient() {
     setPurchaseOpen(false);
     toast({
       title: `${plan === "family" ? "Family" : "Premium"} activated`,
-      description: "Titles included with your plan now play without a purchase.",
+      description:
+        "Titles included with your plan now play without a purchase.",
     });
   };
 
@@ -375,7 +422,7 @@ export function VideoDetailClient() {
   // subscription, not a brand-new signup. Same reasoning as /plans's requestSubscribe:
   // a fresh signup goes through Stripe Checkout, which is its own confirmation step; a
   // change to an existing subscription has no such step, so this adds one.
-  
+
   const handleRentOrBuy = async (kind: "rent" | "buy") => {
     if (!requireSignIn(`Sign in to ${kind} this video.`)) return;
     try {
@@ -383,7 +430,10 @@ export function VideoDetailClient() {
     } catch (err) {
       toast({
         title: "Couldn't start checkout",
-        description: err instanceof Error ? err.message : "Something went wrong. Try again.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Something went wrong. Try again.",
         tone: "error",
       });
       return;
@@ -393,7 +443,9 @@ export function VideoDetailClient() {
   const requestSubscribe = (plan: "premium" | "family") => {
     if (!requireSignIn("Sign in to subscribe to a plan.")) return;
     const activePaidSub = subscriptions.find(
-      (s) => s.status === "active" && (s.plan === "premium" || s.plan === "family" || s.plan === "business"),
+      (s) =>
+        s.status === "active" &&
+        (s.plan === "premium" || s.plan === "family" || s.plan === "business"),
     );
     if (activePaidSub && activePaidSub.plan !== plan) {
       setPendingPlanChange(plan);
@@ -403,31 +455,30 @@ export function VideoDetailClient() {
   };
 
   return (
-    <div className="mx-auto max-w-[110rem] px-0 pb-10 sm:px-6 lg:px-8">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+    <div className="relative isolate mx-auto max-w-[110rem] px-0 pb-10 sm:px-6 sm:pt-6 lg:px-10">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 mx-[calc(50%-50vw)] h-[52rem] overflow-hidden opacity-25 dark:opacity-70 [mask-image:linear-gradient(to_bottom,black,transparent)]"
+      >
+        <Poster
+          src={video.heroUrl ?? video.thumbnailUrl}
+          gradient={video.posterGradient}
+          seed={video.id}
+          contentType={video.contentType}
+          ratio="none"
+          ambient
+          className="size-full scale-125 bg-transparent blur-[90px] saturate-[1.4] dark:brightness-[0.5] dark:saturate-[2.1]"
+        />
+      </div>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
         <div className="min-w-0">
           {video.kind === "audio" ? (
             <AudioPlayer
               video={video}
               entitlement={effectiveEntitlement!}
-              resumeAt={progress && !progress.completed ? progress.positionSeconds : 0}
-              onRequestPurchase={() => setPurchaseOpen(true)}
-              onCommerceClick={(linkId) => {
-                const link = video.pricing.affiliateLinks?.find((item) => item.id === linkId);
-                toast({
-                  title: "Opening Mart product",
-                  description: `${link?.productName} — mock commerce link, nothing is fetched externally.`,
-                  tone: "info",
-                });
-              }}
-              className="sm:rounded-lg"
-            />
-          ) : (
-            <VideoPlayer
-              video={video}
-              entitlement={effectiveEntitlement!}
-              offlineMediaUrl={offlineUrl}
-              resumeAt={progress && !progress.completed ? progress.positionSeconds : 0}
+              resumeAt={
+                progress && !progress.completed ? progress.positionSeconds : 0
+              }
               onRequestPurchase={() => setPurchaseOpen(true)}
               onCommerceClick={(linkId) => {
                 const link = video.pricing.affiliateLinks?.find(
@@ -439,83 +490,144 @@ export function VideoDetailClient() {
                   tone: "info",
                 });
               }}
-              className="sm:rounded-lg"
+              className="sm:rounded-xl"
+            />
+          ) : (
+            <VideoPlayer
+              video={video}
+              entitlement={effectiveEntitlement!}
+              offlineMediaUrl={offlineUrl}
+              resumeAt={
+                progress && !progress.completed ? progress.positionSeconds : 0
+              }
+              onRequestPurchase={() => setPurchaseOpen(true)}
+              onCommerceClick={(linkId) => {
+                const link = video.pricing.affiliateLinks?.find(
+                  (item) => item.id === linkId,
+                );
+                toast({
+                  title: "Opening Mart product",
+                  description: `${link?.productName} — mock commerce link, nothing is fetched externally.`,
+                  tone: "info",
+                });
+              }}
+              className="sm:rounded-xl"
             />
           )}
 
           <div className="px-4 sm:px-0">
             {/* Title block */}
-            <div className="mt-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="accent" size="sm">
-                  {CONTENT_TYPE_LABELS[video.contentType]}
-                </Badge>
-                <Badge tone="outline" size="sm">
-                  {video.rights.ageRating}
-                </Badge>
-                {video.status !== "published" ? (
-                  <StatusBadge status={video.status} size="sm" />
+            <div className="mt-6 flex items-start gap-6 sm:mt-9 xl:gap-9">
+              {video.thumbnailUrl && video.kind !== "audio" ? (
+                <Poster
+                  src={artFor(video, "upright")}
+                  alt=""
+                  gradient={video.posterGradient}
+                  seed={video.id}
+                  contentType={video.contentType}
+                  ratio="poster"
+                  className="hidden w-44 shrink-0 animate-rise-in rounded-lg shadow-[0_30px_60px_-24px_rgb(2_5_18/0.9)] ring-1 ring-white/15 md:block xl:w-52"
+                />
+              ) : null}
+              <div className="min-w-0 flex-1">
+                {video.seriesTitle ? (
+                  <p className="mt-2.5 text-sm font-medium text-accent">
+                    {video.seriesTitle}
+                    {video.seasonNumber || video.episodeNumber ? (
+                      <span className="text-fg-muted">
+                        {", "}
+                        {video.seasonNumber
+                          ? `Season ${video.seasonNumber}`
+                          : null}
+                        {video.seasonNumber && video.episodeNumber
+                          ? ", "
+                          : null}
+                        {video.episodeNumber
+                          ? `Episode ${video.episodeNumber}`
+                          : null}
+                      </span>
+                    ) : null}
+                  </p>
                 ) : null}
-                {video.pricing.sponsored ? (
-                  <Badge tone="warning" size="sm">
-                    Paid promotion · {video.pricing.sponsorName}
-                  </Badge>
-                ) : null}
-                {video.subtitles.length > 0 ? (
-                  <Badge tone="neutral" size="sm">
-                    <IconBadgeCc />
-                    {video.subtitles.length} subtitle track
-                    {video.subtitles.length === 1 ? "" : "s"}
-                  </Badge>
-                ) : null}
-                {video.hasAudioDescription ? (
-                  <Badge tone="neutral" size="sm">
-                    <IconEar />
-                    Audio description
-                  </Badge>
-                ) : null}
-              </div>
+                <h1
+                  className={cn(
+                    "nx-wide font-display text-3xl font-bold leading-[1.05] text-fg sm:text-5xl xl:text-6xl",
+                    video.seriesTitle && "mt-1.5",
+                  )}
+                >
+                  {video.title}
+                </h1>
 
-              {video.seriesTitle ? (
-                <p className="mt-2.5 text-sm font-medium text-accent">
-                  {video.seriesTitle}
-                  {video.seasonNumber || video.episodeNumber ? (
-                    <span className="text-fg-muted">
-                      {" · "}
-                      {video.seasonNumber ? `Season ${video.seasonNumber}` : null}
-                      {video.seasonNumber && video.episodeNumber ? ", " : null}
-                      {video.episodeNumber ? `Episode ${video.episodeNumber}` : null}
+                <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.9375rem] text-fg-muted">
+                  {video.ratingCount > 0 ? (
+                    <span className="inline-flex items-center gap-2.5 nx-tnum">
+                      <RatingRing rating={video.ratingAverage} size={52} />
+                      <span>
+                        <span className="block font-semibold text-fg">
+                          {video.ratingAverage.toFixed(1)} of 5
+                        </span>
+                        <span className="block text-sm">
+                          {compactNumber(video.ratingCount)} ratings
+                        </span>
+                      </span>
                     </span>
                   ) : null}
-                </p>
-              ) : null}
-              <h1
-                className={cn(
-                  "font-display text-2xl font-semibold leading-tight text-fg sm:text-3xl",
-                  video.seriesTitle ? "mt-1.5" : "mt-2.5",
-                )}
-              >
-                {video.title}
-              </h1>
-
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
-                <span className="nx-tnum">{compactNumber(video.views)} views</span>
-                <span className="nx-tnum">
-                  {video.publishedAt ? relativeTime(video.publishedAt) : "Unpublished"}
-                </span>
-                <span className="nx-tnum">{formatRuntime(video.durationSeconds)}</span>
-                <span>{video.language}</span>
-                {video.ratingCount > 0 ? (
-                  <span className="inline-flex items-center gap-1 nx-tnum">
-                    <IconStarFilled className="size-3.5 text-warning" />
-                    {video.ratingAverage.toFixed(1)} ({compactNumber(video.ratingCount)})
+                  {video.releaseDate ? (
+                    <span className="nx-tnum">
+                      {video.releaseDate.slice(0, 4)}
+                    </span>
+                  ) : null}
+                  <span className="nx-tnum">
+                    {compactNumber(video.views)} views
                   </span>
-                ) : null}
+                  <span className="nx-tnum">
+                    {video.publishedAt
+                      ? relativeTime(video.publishedAt)
+                      : "Unpublished"}
+                  </span>
+                  <span className="nx-tnum">
+                    {formatRuntime(video.durationSeconds)}
+                  </span>
+                  <span>{video.language}</span>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <Badge tone="accent" size="sm">
+                    {CONTENT_TYPE_LABELS[video.contentType]}
+                  </Badge>
+                  <Badge tone="outline" size="sm">
+                    {video.rights.ageRating}
+                  </Badge>
+                  {video.status !== "published" ? (
+                    <StatusBadge status={video.status} size="sm" />
+                  ) : null}
+                  {video.pricing.sponsored ? (
+                    <Badge tone="warning" size="sm">
+                      Paid promotion by {video.pricing.sponsorName}
+                    </Badge>
+                  ) : null}
+                  {video.subtitles.length > 0 ? (
+                    <Badge tone="neutral" size="sm">
+                      <IconBadgeCc />
+                      {video.subtitles.length} subtitle track
+                      {video.subtitles.length === 1 ? "" : "s"}
+                    </Badge>
+                  ) : null}
+                  {video.hasAudioDescription ? (
+                    <Badge tone="neutral" size="sm">
+                      <IconEar />
+                      Audio description
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="nx-clamp-3 mt-5 hidden max-w-3xl text-base leading-relaxed text-fg-muted md:block">
+                  {video.synopsis}
+                </p>
               </div>
             </div>
 
             {/* Action bar */}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              {isAudioTitle(video) ? <ListenHere video={video} /> : null}
               <Button
                 variant="secondary"
                 size="sm"
@@ -530,14 +642,19 @@ export function VideoDetailClient() {
                 className={cn(liked && "text-accent")}
               >
                 <IconThumbUp />
-                <span className="nx-tnum" aria-hidden="true">{compactNumber(video.likes + (liked ? 1 : 0))}</span>
+                <span className="nx-tnum" aria-hidden="true">
+                  {compactNumber(video.likes + (liked ? 1 : 0))}
+                </span>
               </Button>
 
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  if (!requireSignIn("Sign in to save titles to your watchlist.")) return;
+                  if (
+                    !requireSignIn("Sign in to save titles to your watchlist.")
+                  )
+                    return;
                   toggleWatchlist.mutate(video.id);
                 }}
               >
@@ -549,7 +666,8 @@ export function VideoDetailClient() {
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  if (!requireSignIn("Sign in to save titles to a playlist.")) return;
+                  if (!requireSignIn("Sign in to save titles to a playlist."))
+                    return;
                   setPlaylistOpen(true);
                 }}
               >
@@ -557,7 +675,11 @@ export function VideoDetailClient() {
                 Save to playlist
               </Button>
 
-              <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setShareOpen(true)}
+              >
                 <IconShare3 />
                 Share
               </Button>
@@ -592,11 +714,14 @@ export function VideoDetailClient() {
                   if (!requireSignIn("Sign in to rate this video.")) return;
                   rateVideo.mutate(stars, {
                     onSuccess: () =>
-                      toast({ title: `Rated ${stars} star${stars === 1 ? "" : "s"}` }),
+                      toast({
+                        title: `Rated ${stars} star${stars === 1 ? "" : "s"}`,
+                      }),
                     onError: (err) =>
                       toast({
                         title: "Couldn't save your rating",
-                        description: err instanceof Error ? err.message : undefined,
+                        description:
+                          err instanceof Error ? err.message : undefined,
                         tone: "error",
                       }),
                   });
@@ -638,17 +763,23 @@ export function VideoDetailClient() {
                           {channel.name}
                         </span>
                         <span className="block text-xs text-fg-muted nx-tnum">
-                          {compactNumber(channel.followers)} followers ·{" "}
+                          {compactNumber(channel.followers)} followers,{" "}
                           {channel.videoCount} videos
                         </span>
                       </span>
                     </Link>
-                    {!Boolean(currentUser && channel && (currentUser.channelId === channel.id || currentUser.id === channel.id)) && (
+                    {!Boolean(
+                      currentUser &&
+                      channel &&
+                      (currentUser.channelId === channel.id ||
+                        currentUser.id === channel.id),
+                    ) && (
                       <Button
                         variant={following ? "secondary" : "primary"}
                         size="sm"
                         onClick={() => {
-                          if (!requireSignIn("Sign in to follow this channel.")) return;
+                          if (!requireSignIn("Sign in to follow this channel."))
+                            return;
                           toggleFollow.mutate(channel.id);
                         }}
                       >
@@ -658,7 +789,8 @@ export function VideoDetailClient() {
                   </>
                 ) : null}
 
-                {accessModels.includes("free") || accessModels.includes("ad-supported") ? (
+                {accessModels.includes("free") ||
+                accessModels.includes("ad-supported") ? (
                   <Badge tone="success" className="ml-auto">
                     Free to watch
                   </Badge>
@@ -697,7 +829,8 @@ export function VideoDetailClient() {
                 mock affiliateLinks for a mock one. Found live 2026-09-27: this card only
                 ever rendered the mock list, so a real business's real product links
                 (built the same pass as this fix) never showed here at all. */}
-            {realProductLinks.length > 0 || video.pricing.affiliateLinks?.length ? (
+            {realProductLinks.length > 0 ||
+            video.pricing.affiliateLinks?.length ? (
               <Card className="mt-4">
                 <CardBody>
                   <p className="flex items-center gap-2 text-sm font-medium text-fg">
@@ -716,11 +849,23 @@ export function VideoDetailClient() {
                             <button
                               type="button"
                               onClick={() => {
-                                recordProductLinkClick(videoId, link.id, Boolean(link.targetUrl));
+                                recordProductLinkClick(
+                                  videoId,
+                                  link.id,
+                                  Boolean(link.targetUrl),
+                                );
                                 if (link.targetUrl) {
-                                  window.open(link.targetUrl, "_blank", "noopener,noreferrer");
+                                  window.open(
+                                    link.targetUrl,
+                                    "_blank",
+                                    "noopener,noreferrer",
+                                  );
                                 } else {
-                                  toast({ title: link.productName, description: "No purchase link set for this product yet." });
+                                  toast({
+                                    title: link.productName,
+                                    description:
+                                      "No purchase link set for this product yet.",
+                                  });
                                 }
                               }}
                               className="flex w-full items-center gap-3 rounded border border-border bg-surface-2 p-2.5 text-left transition-colors hover:border-border-strong"
@@ -742,10 +887,17 @@ export function VideoDetailClient() {
                                 />
                               )}
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm text-fg">{link.productName}</span>
+                                <span className="block truncate text-sm text-fg">
+                                  {link.productName}
+                                </span>
                                 <span className="block text-xs text-fg-subtle nx-tnum">
-                                  {formatCurrency(link.priceCents, link.currency)}
-                                  {link.timestampSeconds ? ` · at ${formatDuration(link.timestampSeconds)}` : ""}
+                                  {formatCurrency(
+                                    link.priceCents,
+                                    link.currency,
+                                  )}
+                                  {link.timestampSeconds
+                                    ? ` · at ${formatDuration(link.timestampSeconds)}`
+                                    : ""}
                                 </span>
                               </span>
                             </button>
@@ -777,7 +929,10 @@ export function VideoDetailClient() {
                                   {link.productName}
                                 </span>
                                 <span className="block text-xs text-fg-subtle nx-tnum">
-                                  {formatCurrency(link.price.amount, link.price.currency)}
+                                  {formatCurrency(
+                                    link.price.amount,
+                                    link.price.currency,
+                                  )}
                                   {link.timestampSeconds != null
                                     ? ` · at ${formatDuration(link.timestampSeconds)}`
                                     : ""}
@@ -798,10 +953,19 @@ export function VideoDetailClient() {
               <Card className="mt-4">
                 <CardBody className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-fg">Interested in working with {channel?.name}?</p>
-                    <p className="mt-0.5 text-xs text-fg-subtle">Send a real enquiry — it lands directly in their leads inbox.</p>
+                    <p className="text-sm font-medium text-fg">
+                      Interested in working with {channel?.name}?
+                    </p>
+                    <p className="mt-0.5 text-xs text-fg-subtle">
+                      Send a real enquiry — it lands directly in their leads
+                      inbox.
+                    </p>
                   </div>
-                  <Button variant="secondary" size="sm" onClick={() => setQuoteOpen(true)}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setQuoteOpen(true)}
+                  >
                     Get a quote
                   </Button>
                 </CardBody>
@@ -815,7 +979,11 @@ export function VideoDetailClient() {
               onChange={setTab}
               items={[
                 { value: "about", label: "About" },
-                { value: "comments", label: "Comments", count: comments.length },
+                {
+                  value: "comments",
+                  label: "Comments",
+                  count: comments.length,
+                },
                 { value: "details", label: "Details & rights" },
               ]}
             />
@@ -854,9 +1022,12 @@ export function VideoDetailClient() {
                           disabled={!commentBody.trim()}
                           loading={postComment.isPending}
                           onClick={async () => {
-                            if (!requireSignIn("Sign in to leave a comment.")) return;
+                            if (!requireSignIn("Sign in to leave a comment."))
+                              return;
                             try {
-                              const posted = await postComment.mutateAsync(commentBody.trim());
+                              const posted = await postComment.mutateAsync(
+                                commentBody.trim(),
+                              );
                               setCommentBody("");
                               // A link auto-holds a comment for the channel to review (see
                               // engagement.ts's postComment()) — it won't show up in the
@@ -866,7 +1037,8 @@ export function VideoDetailClient() {
                                 posted.status === "held"
                                   ? {
                                       title: "Comment awaiting review",
-                                      description: "It contains a link, so it's held until the channel approves it.",
+                                      description:
+                                        "It contains a link, so it's held until the channel approves it.",
                                       tone: "info",
                                     }
                                   : { title: "Comment posted" },
@@ -874,7 +1046,10 @@ export function VideoDetailClient() {
                             } catch (err) {
                               toast({
                                 title: "Couldn't post your comment",
-                                description: err instanceof Error ? err.message : undefined,
+                                description:
+                                  err instanceof Error
+                                    ? err.message
+                                    : undefined,
                                 tone: "error",
                               });
                             }
@@ -927,7 +1102,10 @@ export function VideoDetailClient() {
                               aria-label={`Like this comment — ${compactNumber(comment.likes)} likes`}
                               aria-pressed={Boolean(comment.likedByMe)}
                               onClick={() => {
-                                if (!requireSignIn("Sign in to like a comment.")) return;
+                                if (
+                                  !requireSignIn("Sign in to like a comment.")
+                                )
+                                  return;
                                 toggleCommentLike.mutate(comment.id);
                               }}
                               className={cn(
@@ -945,7 +1123,9 @@ export function VideoDetailClient() {
                             <button
                               type="button"
                               onClick={() =>
-                                setReplyTo(replyTo === comment.id ? null : comment.id)
+                                setReplyTo(
+                                  replyTo === comment.id ? null : comment.id,
+                                )
                               }
                               className="font-medium transition-colors hover:text-fg"
                             >
@@ -957,7 +1137,9 @@ export function VideoDetailClient() {
                             <div className="mt-3">
                               <Textarea
                                 value={replyBody}
-                                onChange={(event) => setReplyBody(event.target.value)}
+                                onChange={(event) =>
+                                  setReplyBody(event.target.value)
+                                }
                                 placeholder={`Reply to ${comment.authorName}…`}
                                 rows={2}
                               />
@@ -977,7 +1159,12 @@ export function VideoDetailClient() {
                                   size="sm"
                                   disabled={!replyBody.trim()}
                                   onClick={async () => {
-                                    if (!requireSignIn("Sign in to reply to a comment.")) return;
+                                    if (
+                                      !requireSignIn(
+                                        "Sign in to reply to a comment.",
+                                      )
+                                    )
+                                      return;
                                     try {
                                       await replyToComment.mutateAsync({
                                         commentId: comment.id,
@@ -989,7 +1176,10 @@ export function VideoDetailClient() {
                                     } catch (err) {
                                       toast({
                                         title: "Couldn't post your reply",
-                                        description: err instanceof Error ? err.message : undefined,
+                                        description:
+                                          err instanceof Error
+                                            ? err.message
+                                            : undefined,
                                         tone: "error",
                                       });
                                     }
@@ -1032,7 +1222,12 @@ export function VideoDetailClient() {
                                       aria-label={`Like this reply — ${compactNumber(reply.likes)} likes`}
                                       aria-pressed={Boolean(reply.likedByMe)}
                                       onClick={() => {
-                                        if (!requireSignIn("Sign in to like a comment.")) return;
+                                        if (
+                                          !requireSignIn(
+                                            "Sign in to like a comment.",
+                                          )
+                                        )
+                                          return;
                                         toggleCommentLike.mutate(reply.id);
                                       }}
                                       className={cn(
@@ -1073,7 +1268,7 @@ export function VideoDetailClient() {
 
         {/* Related rail */}
         <aside className="min-w-0 px-4 sm:px-0">
-          <h2 className="mb-3 font-display text-base font-semibold text-fg">
+          <h2 className="mb-4 font-display text-xl font-semibold text-fg">
             Related
           </h2>
           {isRelatedLoading ? (
@@ -1098,7 +1293,7 @@ export function VideoDetailClient() {
         video={video}
         loading={startSubscription.isPending || checkout.isPending}
         onSubscribe={requestSubscribe}
-          onRentOrBuy={handleRentOrBuy}
+        onRentOrBuy={handleRentOrBuy}
       />
 
       <ConfirmModal
@@ -1109,7 +1304,11 @@ export function VideoDetailClient() {
           await handleSubscribe(pendingPlanChange);
           setPendingPlanChange(null);
         }}
-        title={pendingPlanChange ? `Switch to ${pendingPlanChange === "family" ? "Nexus Family" : "Nexus Premium"}?` : ""}
+        title={
+          pendingPlanChange
+            ? `Switch to ${pendingPlanChange === "family" ? "Nexus Family" : "Nexus Premium"}?`
+            : ""
+        }
         description={
           pendingPlanChange
             ? `Switching to ${pendingPlanChange === "family" ? "Nexus Family ($14.99/month)" : "Nexus Premium ($9.99/month)"} charges or credits a prorated amount immediately, based on time left in your current billing period — it does not start a second, separate subscription.`
@@ -1120,10 +1319,27 @@ export function VideoDetailClient() {
         loading={startSubscription.isPending || checkout.isPending}
       />
 
-      <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} video={video} />
-      <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} videoId={video.id} />
-      <PlaylistModal open={playlistOpen} onClose={() => setPlaylistOpen(false)} videoId={video.id} />
-      <QuoteModal open={quoteOpen} onClose={() => setQuoteOpen(false)} videoId={video.id} businessName={channel?.name ?? "this business"} />
+      <ShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        video={video}
+      />
+      <ReportModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        videoId={video.id}
+      />
+      <PlaylistModal
+        open={playlistOpen}
+        onClose={() => setPlaylistOpen(false)}
+        videoId={video.id}
+      />
+      <QuoteModal
+        open={quoteOpen}
+        onClose={() => setQuoteOpen(false)}
+        videoId={video.id}
+        businessName={channel?.name ?? "this business"}
+      />
     </div>
   );
 }
@@ -1167,13 +1383,20 @@ function AboutPanel({ video }: { video: Video }) {
 
       {video.participants && video.participants.length > 0 ? (
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+          <h3 className="text-xs font-semibold text-fg-subtle">
             Cast, Co-Hosts & Participants
           </h3>
           <div className="mt-2 flex flex-wrap gap-2">
             {video.participants.map((person: string) => (
-              <Link key={person} href={`/search?q=${encodeURIComponent(person)}`}>
-                <Badge tone="neutral" size="sm" className="flex items-center gap-1.5 py-1 px-2.5 transition-colors hover:border-accent hover:text-accent">
+              <Link
+                key={person}
+                href={`/search?q=${encodeURIComponent(person)}`}
+              >
+                <Badge
+                  tone="neutral"
+                  size="sm"
+                  className="flex items-center gap-1.5 py-1 px-2.5 transition-colors hover:border-accent hover:text-accent"
+                >
                   <Avatar name={person} size="xs" />
                   <span>{person}</span>
                 </Badge>
@@ -1185,12 +1408,13 @@ function AboutPanel({ video }: { video: Video }) {
 
       {video.credits.length > 0 ? (
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
-            Credits
-          </h3>
+          <h3 className="text-xs font-semibold text-fg-subtle">Credits</h3>
           <dl className="mt-2 space-y-1.5">
             {video.credits.map((credit, index) => (
-              <div key={`${credit.role}-${index}`} className="flex gap-3 text-sm">
+              <div
+                key={`${credit.role}-${index}`}
+                className="flex gap-3 text-sm"
+              >
                 <dt className="w-32 shrink-0 text-fg-subtle">{credit.role}</dt>
                 <dd className="min-w-0 text-fg">{credit.name}</dd>
               </div>
@@ -1222,9 +1446,12 @@ function DetailsPanel({ video }: { video: Video }) {
     // rather than rendered as a blank row.
     ...(video.kind === "audio"
       ? []
-      : ([["Available quality", video.qualities.map((level) => level.label).join(" · ")]] as Array<
-          [string, React.ReactNode]
-        >)),
+      : ([
+          [
+            "Available quality",
+            video.qualities.map((level) => level.label).join(" · "),
+          ],
+        ] as Array<[string, React.ReactNode]>)),
     [
       video.kind === "audio" ? "Transcript" : "Subtitles",
       video.subtitles.length
@@ -1253,7 +1480,9 @@ function DetailsPanel({ video }: { video: Video }) {
     [
       "Licence period",
       `${formatDate(video.rights.licenceStart)} → ${
-        video.rights.licenceEnd ? formatDate(video.rights.licenceEnd) : "no end date"
+        video.rights.licenceEnd
+          ? formatDate(video.rights.licenceEnd)
+          : "no end date"
       }`,
     ],
     [
@@ -1267,12 +1496,16 @@ function DetailsPanel({ video }: { video: Video }) {
     [
       "Content labels",
       video.rights.contentLabels.length
-        ? video.rights.contentLabels.map((label) => label.replace("-", " ")).join(" · ")
+        ? video.rights.contentLabels
+            .map((label) => label.replace("-", " "))
+            .join(" · ")
         : "None",
     ],
     [
       "Access model",
-      video.pricing.accessModels.map((model) => model.replace("-", " ")).join(" · "),
+      video.pricing.accessModels
+        .map((model) => model.replace("-", " "))
+        .join(" · "),
     ],
   ];
 
@@ -1282,7 +1515,10 @@ function DetailsPanel({ video }: { video: Video }) {
         <CardBody className="p-0">
           <dl className="divide-y divide-border">
             {rows.map(([label, value]) => (
-              <div key={label} className="grid gap-1 px-5 py-3 sm:grid-cols-[12rem_1fr]">
+              <div
+                key={label}
+                className="grid gap-1 px-5 py-3 sm:grid-cols-[12rem_1fr]"
+              >
                 <dt className="text-sm text-fg-subtle">{label}</dt>
                 <dd className="text-sm text-fg">{value}</dd>
               </div>
@@ -1299,7 +1535,11 @@ function DetailsPanel({ video }: { video: Video }) {
           </button>
         </div>
       </Card>
-      <CopyrightClaimModal open={claimOpen} onClose={() => setClaimOpen(false)} videoId={video.id} />
+      <CopyrightClaimModal
+        open={claimOpen}
+        onClose={() => setClaimOpen(false)}
+        videoId={video.id}
+      />
     </>
   );
 }
@@ -1318,7 +1558,8 @@ function CopyrightClaimModal({
   const [claimantEmail, setClaimantEmail] = React.useState("");
   const [claimantOrganization, setClaimantOrganization] = React.useState("");
   const [workDescription, setWorkDescription] = React.useState("");
-  const [infringementDescription, setInfringementDescription] = React.useState("");
+  const [infringementDescription, setInfringementDescription] =
+    React.useState("");
   const [goodFaith, setGoodFaith] = React.useState(false);
   const [accurate, setAccurate] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -1364,7 +1605,10 @@ function CopyrightClaimModal({
     } catch (err) {
       toast({
         title: "Couldn't submit the claim",
-        description: err instanceof Error ? err.message : "Something went wrong. Try again.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Something went wrong. Try again.",
         tone: "error",
       });
     } finally {
@@ -1390,7 +1634,11 @@ function CopyrightClaimModal({
     >
       <div className="space-y-4">
         <Field label="Your name" htmlFor="claim-name" required>
-          <Input id="claim-name" value={claimantName} onChange={(e) => setClaimantName(e.target.value)} />
+          <Input
+            id="claim-name"
+            value={claimantName}
+            onChange={(e) => setClaimantName(e.target.value)}
+          />
         </Field>
         <Field label="Your email" htmlFor="claim-email" required>
           <Input
@@ -1407,7 +1655,11 @@ function CopyrightClaimModal({
             onChange={(e) => setClaimantOrganization(e.target.value)}
           />
         </Field>
-        <Field label="Describe the copyrighted work" htmlFor="claim-work" required>
+        <Field
+          label="Describe the copyrighted work"
+          htmlFor="claim-work"
+          required
+        >
           <Textarea
             id="claim-work"
             rows={2}
@@ -1415,7 +1667,11 @@ function CopyrightClaimModal({
             onChange={(e) => setWorkDescription(e.target.value)}
           />
         </Field>
-        <Field label="Describe how this video infringes it" htmlFor="claim-infringement" required>
+        <Field
+          label="Describe how this video infringes it"
+          htmlFor="claim-infringement"
+          required
+        >
           <Textarea
             id="claim-infringement"
             rows={3}
@@ -1433,7 +1689,12 @@ function CopyrightClaimModal({
           onChange={(e) => setAccurate(e.target.checked)}
           label="The information in this notice is accurate, and, under penalty of perjury, I am authorized to act on behalf of the copyright owner."
         />
-        <Button className="w-full" onClick={submit} loading={submitting} disabled={!canSubmit}>
+        <Button
+          className="w-full"
+          onClick={submit}
+          loading={submitting}
+          disabled={!canSubmit}
+        >
           Submit claim
         </Button>
       </div>
@@ -1470,7 +1731,7 @@ function RatingControl({
             className="flex size-6 items-center justify-center transition-transform hover:scale-110"
           >
             {filled ? (
-              <IconStarFilled className="size-4 text-warning" />
+              <IconStarFilled className="size-4 text-accent" />
             ) : (
               <IconStar className="size-4 text-fg-subtle" />
             )}
@@ -1490,14 +1751,14 @@ function PurchaseModal({
   video,
   loading,
   onSubscribe,
-    onRentOrBuy,
-  }: {
+  onRentOrBuy,
+}: {
   open: boolean;
   onClose: () => void;
   video: Video;
   loading: boolean;
   onSubscribe: (plan: "premium" | "family") => void;
-    onRentOrBuy: (kind: "rent" | "buy") => void;
+  onRentOrBuy: (kind: "rent" | "buy") => void;
 }) {
   return (
     <Modal
@@ -1512,30 +1773,29 @@ function PurchaseModal({
       size="md"
     >
       <div className="space-y-3">
-        
-          {video.pricing?.rentPrice && (
-            <OfferRow
-              title="Rent Video"
-              description={`48-hour access to ${video.title}`}
-              price={`${(video.pricing.rentPrice.amount / 100).toFixed(2)} ${video.pricing.rentPrice.currency}`}
-              icon={<IconPlayerPlay />}
-              loading={loading}
-              onSelect={() => onRentOrBuy("rent")}
-            />
-          )}
-          {video.pricing?.buyPrice && (
-            <OfferRow
-              title="Buy Video"
-              description={`Lifetime access to ${video.title}`}
-              price={`${(video.pricing.buyPrice.amount / 100).toFixed(2)} ${video.pricing.buyPrice.currency}`}
-              icon={<IconStarFilled />}
-              loading={loading}
-              onSelect={() => onRentOrBuy("buy")}
-            />
-          )}
-
+        {video.pricing?.rentPrice && (
           <OfferRow
-            title="Nexus Premium"
+            title="Rent Video"
+            description={`48-hour access to ${video.title}`}
+            price={`${(video.pricing.rentPrice.amount / 100).toFixed(2)} ${video.pricing.rentPrice.currency}`}
+            icon={<IconPlayerPlay />}
+            loading={loading}
+            onSelect={() => onRentOrBuy("rent")}
+          />
+        )}
+        {video.pricing?.buyPrice && (
+          <OfferRow
+            title="Buy Video"
+            description={`Lifetime access to ${video.title}`}
+            price={`${(video.pricing.buyPrice.amount / 100).toFixed(2)} ${video.pricing.buyPrice.currency}`}
+            icon={<IconStarFilled />}
+            loading={loading}
+            onSelect={() => onRentOrBuy("buy")}
+          />
+        )}
+
+        <OfferRow
+          title="Nexus Premium"
           description="All videos, music & live streams, ad-free, plus the rest of the included catalogue."
           price="$9.99 / month"
           icon={<IconStarFilled />}
@@ -1585,7 +1845,9 @@ function OfferRow({
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-fg">{title}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{description}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+          {description}
+        </p>
       </div>
       <div className="flex items-center gap-3">
         <span className="text-sm font-semibold text-fg nx-tnum">{price}</span>
@@ -1636,7 +1898,10 @@ function QuoteModal({
         company: company || undefined,
         message,
       });
-      toast({ title: "Enquiry sent", description: `${businessName} will be in touch.` });
+      toast({
+        title: "Enquiry sent",
+        description: `${businessName} will be in touch.`,
+      });
       setName("");
       setEmail("");
       setPhone("");
@@ -1647,7 +1912,8 @@ function QuoteModal({
       toast({
         tone: "error",
         title: "Couldn't send your enquiry",
-        description: err instanceof Error ? err.message : "Something went wrong.",
+        description:
+          err instanceof Error ? err.message : "Something went wrong.",
       });
     } finally {
       setSubmitting(false);
@@ -1655,29 +1921,62 @@ function QuoteModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={`Contact ${businessName}`} size="sm">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Contact ${businessName}`}
+      size="sm"
+    >
       <div className="space-y-3">
         <Field label="Your name" htmlFor="quote-name" required>
-          <Input id="quote-name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            id="quote-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <Field label="Email" htmlFor="quote-email" required>
-          <Input id="quote-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            id="quote-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </Field>
         <Field label="Phone" htmlFor="quote-phone">
-          <Input id="quote-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Input
+            id="quote-phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
         </Field>
         <Field label="Company" htmlFor="quote-company">
-          <Input id="quote-company" value={company} onChange={(e) => setCompany(e.target.value)} />
+          <Input
+            id="quote-company"
+            value={company}
+            onChange={(e) => setCompany(e.target.value)}
+          />
         </Field>
         <Field label="Message" htmlFor="quote-message" required>
-          <Textarea id="quote-message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <Textarea
+            id="quote-message"
+            rows={4}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+          />
         </Field>
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" loading={submitting} disabled={!canSubmit} onClick={handleSubmit}>
+        <Button
+          variant="primary"
+          loading={submitting}
+          disabled={!canSubmit}
+          onClick={handleSubmit}
+        >
           Send enquiry
         </Button>
       </div>
@@ -1709,11 +2008,13 @@ function ShareModal({
           }}
         />
         <div className="bg-surface-2 p-3">
-          <p className="text-2xs uppercase tracking-wide text-fg-subtle">
-            myhitchnexus.com.au
+          <p className="text-2xs text-fg-subtle">myhitchnexus.com.au</p>
+          <p className="mt-0.5 truncate text-sm font-medium text-fg">
+            {video.title}
           </p>
-          <p className="mt-0.5 truncate text-sm font-medium text-fg">{video.title}</p>
-          <p className="mt-0.5 nx-clamp-2 text-xs text-fg-muted">{video.synopsis}</p>
+          <p className="mt-0.5 nx-clamp-2 text-xs text-fg-muted">
+            {video.synopsis}
+          </p>
         </div>
       </div>
 
@@ -1770,7 +2071,9 @@ function PlaylistModal({
   videoId: string;
 }) {
   const { toast } = useToast();
-  const { data: playlists = [], isLoading } = useMyPlaylists(open ? videoId : undefined);
+  const { data: playlists = [], isLoading } = useMyPlaylists(
+    open ? videoId : undefined,
+  );
   const addVideo = useAddVideoToPlaylist();
   const removeVideo = useRemoveVideoFromPlaylist();
   const createPlaylist = useCreateMyPlaylist();
@@ -1786,7 +2089,8 @@ function PlaylistModal({
           toast({
             tone: "error",
             title: "Couldn't update playlist",
-            description: err instanceof Error ? err.message : "Something went wrong.",
+            description:
+              err instanceof Error ? err.message : "Something went wrong.",
           }),
       },
     );
@@ -1795,16 +2099,22 @@ function PlaylistModal({
   const handleCreate = async () => {
     if (!newTitle.trim()) return;
     try {
-      const playlist = await createPlaylist.mutateAsync({ title: newTitle.trim() });
+      const playlist = await createPlaylist.mutateAsync({
+        title: newTitle.trim(),
+      });
       await addVideo.mutateAsync({ playlistId: playlist.id, videoId });
       setNewTitle("");
       setCreating(false);
-      toast({ title: "Playlist created", description: `Added to "${playlist.title}".` });
+      toast({
+        title: "Playlist created",
+        description: `Added to "${playlist.title}".`,
+      });
     } catch (err) {
       toast({
         tone: "error",
         title: "Couldn't create playlist",
-        description: err instanceof Error ? err.message : "Something went wrong.",
+        description:
+          err instanceof Error ? err.message : "Something went wrong.",
       });
     }
   };
@@ -1823,14 +2133,23 @@ function PlaylistModal({
       ) : (
         <ul className="max-h-64 space-y-1 overflow-y-auto">
           {playlists.map((playlist) => (
-            <li key={playlist.id} className="flex items-center gap-3 rounded px-2 py-2 hover:bg-surface-2">
+            <li
+              key={playlist.id}
+              className="flex items-center gap-3 rounded px-2 py-2 hover:bg-surface-2"
+            >
               <Checkbox
                 checked={Boolean(playlist.containsVideo)}
-                onChange={() => toggle(playlist.id, Boolean(playlist.containsVideo))}
+                onChange={() =>
+                  toggle(playlist.id, Boolean(playlist.containsVideo))
+                }
                 label={
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate">{playlist.title}</span>
-                    <span className="text-2xs text-fg-subtle nx-tnum">{playlist.videoCount}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {playlist.title}
+                    </span>
+                    <span className="text-2xs text-fg-subtle nx-tnum">
+                      {playlist.videoCount}
+                    </span>
                   </span>
                 }
                 className="w-full items-center"
@@ -1853,7 +2172,11 @@ function PlaylistModal({
               }}
             />
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setCreating(false)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCreating(false)}
+              >
                 Cancel
               </Button>
               <Button
@@ -1868,7 +2191,12 @@ function PlaylistModal({
             </div>
           </div>
         ) : (
-          <Button variant="secondary" size="sm" block onClick={() => setCreating(true)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            block
+            onClick={() => setCreating(true)}
+          >
             <IconPlus />
             New playlist
           </Button>
@@ -1939,7 +2267,8 @@ function ReportModal({
                   onSuccess: () => {
                     toast({
                       title: "Report submitted",
-                      description: "Thanks — our moderation team will review this.",
+                      description:
+                        "Thanks — our moderation team will review this.",
                     });
                     onClose();
                     reset();
@@ -1947,7 +2276,8 @@ function ReportModal({
                   onError: (err) =>
                     toast({
                       title: "Couldn't submit your report",
-                      description: err instanceof Error ? err.message : undefined,
+                      description:
+                        err instanceof Error ? err.message : undefined,
                       tone: "error",
                     }),
                 },
@@ -1984,7 +2314,11 @@ function ReportModal({
           ))}
         </fieldset>
 
-        <Field label="Additional details" htmlFor="report-details" hint="Optional">
+        <Field
+          label="Additional details"
+          htmlFor="report-details"
+          hint="Optional"
+        >
           <Textarea
             id="report-details"
             value={details}
@@ -1998,8 +2332,3 @@ function ReportModal({
     </Modal>
   );
 }
-
-
-
-
-

@@ -16,6 +16,8 @@ export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const nextConfig: NextConfig = {
   basePath: BASE_PATH,
+  // The dev badge sits exactly where the music bar does. Development only.
+  devIndicators: false,
   trailingSlash: true,
   reactStrictMode: true,
   // UI-only build: every image is either a local SVG/poster or a generated

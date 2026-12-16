@@ -4,6 +4,7 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import Link from "next/link";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { Reveal } from "@/components/motion/reveal";
 import type { Video } from "@/lib/mock-api/types";
 import { cn } from "@/lib/utils";
 import { VideoCard } from "./video-card";
@@ -18,7 +19,11 @@ export interface RailProps {
   progressFor?: (videoId: string) => number | undefined;
   showStatus?: boolean;
   showSponsored?: boolean;
+  onToggleWatchlist?: (videoId: string) => void;
+  watchlist?: string[];
   className?: string;
+  /** Sits beside the title: sorting, a switch between kinds. */
+  controls?: React.ReactNode;
 }
 
 /**
@@ -109,17 +114,20 @@ export function Rail({
   progressFor,
   showStatus,
   showSponsored = true,
+  onToggleWatchlist,
+  watchlist,
   className,
+  controls,
 }: RailProps) {
   const { scrollerRef, canScrollLeft, canScrollRight, scrollBy } = useHorizontalScroller(videos.length);
 
   if (videos.length === 0) return null;
 
   return (
-    <section className={cn("relative", className)}>
-      <div className="mb-3 flex items-end justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <Reveal as="section" className={cn("group/rail relative", className)}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 sm:px-6 lg:px-10">
         <div className="min-w-0">
-          <h2 className="font-display text-lg font-semibold text-fg sm:text-xl">
+          <h2 className="font-display text-2xl font-semibold text-fg sm:text-3xl">
             {href ? (
               <Link href={href} className="transition-colors hover:text-accent">
                 {title}
@@ -129,10 +137,11 @@ export function Rail({
             )}
           </h2>
           {subtitle ? (
-            <p className="mt-0.5 truncate text-sm text-fg-muted">{subtitle}</p>
+            <p className="mt-1 truncate text-sm text-fg-muted">{subtitle}</p>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex min-w-0 max-w-full items-center gap-1">
+          {controls}
           {href ? (
             <Button variant="ghost" size="sm" href={href} className="hidden sm:inline-flex">
               See all
@@ -140,8 +149,8 @@ export function Rail({
           ) : null}
           <div className="hidden gap-1 md:flex">
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="secondary"
+              size="icon"
               aria-label={`Scroll ${typeof title === "string" ? title : "rail"} left`}
               disabled={!canScrollLeft}
               onClick={() => scrollBy(-1)}
@@ -149,8 +158,8 @@ export function Rail({
               <IconChevronLeft />
             </Button>
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="secondary"
+              size="icon"
               aria-label={`Scroll ${typeof title === "string" ? title : "rail"} right`}
               disabled={!canScrollRight}
               onClick={() => scrollBy(1)}
@@ -171,15 +180,17 @@ export function Rail({
         // there's no leftover space left to stretch into. justify-start pins tracks to
         // their content size regardless of leftover space (2026-09-20, reported as
         // "spacing looks different between rails").
-        className="nx-rail justify-start gap-3 px-4 pb-1 sm:gap-4 sm:px-6 lg:px-8"
+        className="nx-rail nx-stage -my-6 justify-start gap-4 px-4 py-6 sm:gap-6 sm:px-6 lg:px-10"
       >
-        {videos.map((video) => (
+        {videos.map((video, index) => (
           <div
             key={video.id}
+            style={{ "--i": index } as React.CSSProperties}
             className={cn(
+              "nx-reveal-item",
               layout === "poster"
-                ? "w-[8.5rem] sm:w-40 lg:w-44"
-                : "w-[15rem] sm:w-[17rem] lg:w-[19rem] 3xl:w-[21rem]",
+                ? "w-40 sm:w-48 lg:w-56 3xl:w-64"
+                : "w-[16.5rem] sm:w-[19rem] lg:w-[21.5rem] 3xl:w-[25rem]",
             )}
           >
             <VideoCard
@@ -187,6 +198,8 @@ export function Rail({
               layout={layout}
               progress={progressFor?.(video.id)}
               showStatus={showStatus}
+              onToggleWatchlist={onToggleWatchlist}
+              inWatchlist={watchlist?.includes(video.id)}
             />
           </div>
         ))}
@@ -194,8 +207,8 @@ export function Rail({
           <div
             className={cn(
               layout === "poster"
-                ? "w-[8.5rem] sm:w-40 lg:w-44"
-                : "w-[15rem] sm:w-[17rem] lg:w-[19rem] 3xl:w-[21rem]",
+                ? "w-40 sm:w-48 lg:w-56 3xl:w-64"
+                : "w-[16.5rem] sm:w-[19rem] lg:w-[21.5rem] 3xl:w-[25rem]",
             )}
           >
             <SponsoredCard layout={layout} />
@@ -204,7 +217,7 @@ export function Rail({
         {/* Trailing spacer so the last card clears the viewport edge. */}
         <div aria-hidden className="w-1 shrink-0" />
       </div>
-    </section>
+    </Reveal>
   );
 }
 
@@ -231,10 +244,10 @@ export function VideoGrid({
   return (
     <div
       className={cn(
-        "grid gap-x-4 gap-y-6",
+        "nx-stage grid gap-x-4 gap-y-9 sm:gap-x-6 sm:gap-y-11",
         layout === "poster"
-          ? "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 3xl:grid-cols-9"
-          : "grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 tv:grid-cols-6",
+          ? "grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 3xl:grid-cols-7"
+          : "grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 tv:grid-cols-6",
         className,
       )}
     >

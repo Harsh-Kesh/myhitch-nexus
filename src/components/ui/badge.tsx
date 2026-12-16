@@ -11,7 +11,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap [&_svg]:size-3",
+  "inline-flex items-center gap-1.5 rounded-sm font-semibold whitespace-nowrap [&_svg]:size-3",
   {
     variants: {
       tone: {
@@ -189,7 +189,7 @@ export function LiveBadge({
     <Badge
       tone="live"
       size={size}
-      className={cn("uppercase tracking-wide font-semibold", className)}
+      className={cn("font-bold", className)}
     >
       <span
         aria-hidden

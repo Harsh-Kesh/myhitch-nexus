@@ -104,7 +104,7 @@ export function DataTable<T>({
   }
 
   return (
-    <div className={cn("overflow-hidden rounded-lg border border-border bg-surface", className)}>
+    <div className={cn("overflow-hidden rounded-lg border border-border bg-surface/80", className)}>
       <div className="nx-scrollbar overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           {caption ? <caption className="sr-only">{caption}</caption> : null}
@@ -130,7 +130,7 @@ export function DataTable<T>({
                     scope="col"
                     style={column.width ? { width: column.width } : undefined}
                     className={cn(
-                      "px-3 py-2.5 text-2xs font-semibold uppercase tracking-wide text-fg-subtle",
+                      "px-3 py-2.5 text-2xs font-semibold text-fg-subtle",
                       column.align === "right" && "text-right",
                       column.align === "center" && "text-center",
                       !column.align && "text-left",

@@ -9,7 +9,6 @@ import {
   IconChevronDown,
   IconDownload,
   IconHistory,
-  IconHome,
   IconLayoutGrid,
   IconLogout,
   IconMenu2,
@@ -43,6 +42,7 @@ import {
   useSwitchProfile,
 } from "@/lib/mock-api/hooks";
 import type { ViewerProfile } from "@/lib/mock-api/types";
+import { useSlidingThumb } from "@/components/ui/choice";
 import { cn, relativeTime } from "@/lib/utils";
 import { NexusMark } from "./logo";
 
@@ -59,15 +59,24 @@ const PRIMARY_NAV: Array<{
   // the one nav item most people would never scroll/tab to.
   { href: "/explore", label: "Explore" },
   { href: "/films", label: "Films" },
-  { href: "/commercial", label: "Commercial" },
-  { href: "/live", label: "Live" },
-  { href: "/education", label: "Education" },
-  { href: "/news", label: "News" },
-  { href: "/entertainment", label: "Entertainment" },
   { href: "/music", label: "Music" },
+  { href: "/live", label: "Live" },
   { href: "/podcasts", label: "Podcasts" },
   { href: "/creators", label: "Creators" },
+  { href: "/entertainment", label: "Entertainment" },
+  { href: "/education", label: "Education" },
+  { href: "/news", label: "News" },
+  { href: "/commercial", label: "Commercial" },
 ];
+
+/** On desktop the bar carries this many; the rest sit behind "More" until the
+ * window is wide enough for all of them. The mobile sheet always lists every one. */
+const BAR_COUNT = 7;
+
+/** Pages that open on full-bleed artwork, which the header floats over. */
+const opensOnArtwork = (pathname: string) =>
+  pathname === "/" ||
+  /^\/(channel|films|explore|entertainment|education|news|commercial|category)(\/|$)/.test(pathname);
 
 const isNavActive = (pathname: string, item: (typeof PRIMARY_NAV)[number]) =>
   item.exact ? pathname === item.href : pathname.startsWith(item.href);
@@ -90,6 +99,23 @@ export function SiteHeader() {
   const [pinError, setPinError] = React.useState("");
   const [verifyingPin, setVerifyingPin] = React.useState(false);
 
+  const [hovered, setHovered] = React.useState<string | null>(null);
+  const nav = useSlidingThumb<HTMLElement>(`${pathname}|${hovered}|${searchOpen}`);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const [scrolled, setScrolled] = React.useState(false);
+
+  React.useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [pathname]);
+
+  React.useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  const floating = opensOnArtwork(pathname) && !scrolled && !mobileOpen;
   const isGuest = !user;
   // Upload only makes sense for an account that actually has a channel to publish to
   // (Creator/Business/etc.) — a plain Viewer has nowhere for an upload to go. Was gated
@@ -162,8 +188,17 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-bg/85 backdrop-blur-md">
-      <div className="flex h-header items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-8">
+    <header
+      data-surface={floating ? "cinema" : undefined}
+      className={cn(
+        "sticky top-0 z-40 border-b text-fg transition-[background-color,border-color] duration-300",
+        floating ? "border-transparent" : "nx-glass border-border/70",
+      )}
+    >
+      {floating ? (
+        <div aria-hidden className="nx-scrim-top pointer-events-none absolute inset-x-0 top-0 h-28" />
+      ) : null}
+      <div className="relative flex h-header items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-10">
         <Button
           variant="ghost"
           size="icon"
@@ -176,67 +211,123 @@ export function SiteHeader() {
         </Button>
 
         <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="MYHitch Nexus Home">
-          <NexusMark className="h-10 w-auto" />
+          <NexusMark onDark={floating} className="h-11 w-auto sm:h-[3.25rem]" />
           {activeProfile && (activeProfile.isKids || activeProfile.kind === "child") ? (
-            <span className="rounded-full bg-accent/20 px-2 py-0.5 text-2xs font-extrabold uppercase tracking-wider text-accent border border-accent/40 shadow-xs">
+            <span className="rounded-sm bg-accent px-2 py-0.5 text-xs font-bold text-accent-fg">
               Kids
             </span>
           ) : null}
         </Link>
 
-        <nav aria-label="Primary" className="ml-2 hidden items-center gap-0.5 lg:flex">
-          {PRIMARY_NAV.map((item) => {
+        <nav
+          aria-label="Primary"
+          ref={nav.ref}
+          onMouseLeave={() => setHovered(null)}
+          className={cn(
+            "relative mx-auto hidden items-center rounded-full border p-1 transition-colors duration-300 lg:flex",
+            floating ? "border-white/15 bg-black/30 backdrop-blur-2xl backdrop-saturate-150" : "border-border-strong/50 bg-surface-2/60",
+            searchOpen && "lg:hidden 2xl:flex",
+          )}
+        >
+          {nav.box ? (
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-y-1 rounded-full transition-[left,width,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
+                hovered ? "bg-fg/15" : "bg-accent",
+              )}
+              style={nav.box}
+            />
+          ) : null}
+          {PRIMARY_NAV.map((item, index) => {
             const active = isNavActive(pathname, item);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
+                data-active={(hovered ? hovered === item.href : active) ? "" : undefined}
+                onMouseEnter={() => setHovered(item.href)}
                 className={cn(
-                  "rounded px-2.5 py-1.5 text-sm font-medium transition-colors",
+                  "relative whitespace-nowrap rounded-full px-3 py-2 text-sm transition-colors duration-300 xl:px-4",
                   active
-                    ? "bg-surface-2 text-fg"
-                    : "text-fg-muted hover:bg-surface-2 hover:text-fg",
+                    ? hovered
+                      ? "font-semibold text-accent"
+                      : "font-semibold text-accent-fg"
+                    : "font-medium text-fg-muted hover:text-fg",
+                  index >= BAR_COUNT && "hidden 3xl:block",
                 )}
               >
                 {item.label}
               </Link>
             );
           })}
+          <Menu
+            align="start"
+            className="3xl:hidden"
+            trigger={
+              <button
+                type="button"
+                className={cn(
+                  "relative flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors hover:text-fg xl:px-4",
+                  PRIMARY_NAV.slice(BAR_COUNT).some((item) => isNavActive(pathname, item))
+                    ? "text-accent"
+                    : "text-fg-muted",
+                )}
+              >
+                More
+                <IconChevronDown className="size-4" />
+              </button>
+            }
+          >
+            {PRIMARY_NAV.slice(BAR_COUNT).map((item) => (
+              <MenuItem key={item.href} href={item.href} active={isNavActive(pathname, item)}>
+                {item.label}
+              </MenuItem>
+            ))}
+          </Menu>
         </nav>
 
         {/* Search — hidden on /creators, which has its own local search below */}
-        {hideGlobalSearch ? (
-          <div className="ml-auto" />
-        ) : (
+        {hideGlobalSearch ? null : (
           <form
             onSubmit={submitSearch}
             role="search"
             className={cn(
-              "ml-auto flex-1 justify-end gap-2 xl:flex xl:max-w-md",
-              searchOpen ? "flex" : "hidden xl:flex",
+              "ml-auto flex-1 justify-end gap-2 2xl:ml-0 2xl:max-w-sm lg:max-w-lg",
+              searchOpen ? "flex animate-fade-in" : "hidden",
             )}
           >
             <div className="relative w-full">
-              <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
+              <IconSearch className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-subtle" />
               <input
+                ref={searchInputRef}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setSearchOpen(false);
+                }}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search titles, creators, businesses…"
                 aria-label="Search"
-                className="h-9 w-full rounded-full border border-border bg-surface-2 pl-9 pr-3 text-sm text-fg placeholder:text-fg-subtle transition-colors focus:border-accent focus:outline-none"
+                className="h-11 w-full rounded-full border border-border-strong bg-surface-2/90 pl-11 pr-4 text-sm text-fg placeholder:text-fg-subtle transition-colors focus:border-accent focus:outline-none"
               />
             </div>
           </form>
         )}
 
-        <div className={cn("flex items-center gap-1", searchOpen && "hidden xl:flex")}>
-          {hideGlobalSearch ? null : (
+        <div
+          className={cn(
+            "flex items-center gap-0.5 sm:gap-1",
+            !searchOpen && "ml-auto lg:ml-0",
+            searchOpen && "hidden lg:flex",
+          )}
+        >
+          {hideGlobalSearch || searchOpen ? null : (
             <Button
               variant="ghost"
               size="icon"
-              className="xl:hidden"
               aria-label="Search"
+              className="text-fg"
               onClick={() => setSearchOpen(true)}
             >
               <IconSearch />
@@ -255,7 +346,7 @@ export function SiteHeader() {
 
           {/* ---- GUEST: show Sign in button only ---- */}
           {isGuest ? (
-            <Button variant="primary" size="sm" href="/auth/login" className="ml-1">
+            <Button variant="primary" href="/auth/login" className="ml-1 h-9 sm:h-10">
               Sign in
             </Button>
           ) : (
@@ -281,9 +372,9 @@ export function SiteHeader() {
                   <button
                     type="button"
                     aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
-                    className="relative inline-flex size-9 items-center justify-center rounded text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
+                    className="relative inline-flex size-10 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
                   >
-                    <IconBell className="size-[18px]" />
+                    <IconBell className="size-5" />
                     {unread > 0 ? (
                       <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-accent text-[9px] font-bold text-accent-fg nx-tnum">
                         {unread > 9 ? "9+" : unread}
@@ -330,13 +421,13 @@ export function SiteHeader() {
 
               {/* Account menu — authenticated only */}
               <Menu
-                label="Account"
                 panelClassName="w-64"
                 trigger={
                   <button
                     type="button"
                     className="ml-0.5 flex items-center gap-1 rounded-full p-0.5 transition-colors hover:bg-surface-2"
                   >
+                    <span className="sr-only">Account, </span>
                     <Avatar
                       name={activeProfile?.name ?? user?.name ?? "Guest"}
                       gradient={activeProfile?.avatarGradient ?? user?.avatarGradient}
@@ -452,7 +543,6 @@ export function SiteHeader() {
             variant="ghost"
             size="icon"
             aria-label="Close search"
-            className="xl:hidden"
             onClick={() => setSearchOpen(false)}
           >
             <IconX />
@@ -464,9 +554,9 @@ export function SiteHeader() {
       {mobileOpen ? (
         <nav
           aria-label="Mobile"
-          className="border-t border-border bg-surface px-3 py-2 lg:hidden"
+          className="h-[calc(100dvh-var(--nx-header-h))] overflow-y-auto border-t border-border bg-bg px-4 pb-8 pt-3 animate-fade-in lg:hidden"
         >
-          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+          <div className="flex flex-col">
             {PRIMARY_NAV.map((item) => {
               const active = isNavActive(pathname, item);
               return (
@@ -475,30 +565,31 @@ export function SiteHeader() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-2 rounded px-3 py-2 text-sm font-medium transition-colors [&_svg]:size-4",
-                    active
-                      ? "bg-surface-2 text-fg"
-                      : "text-fg-muted hover:bg-surface-2 hover:text-fg",
+                    "nx-wide flex items-center border-b border-border/60 py-3.5 text-2xl font-semibold transition-colors",
+                    active ? "text-accent" : "text-fg hover:text-accent",
                   )}
                 >
-                  {item.exact ? <IconHome /> : null}
                   {item.label}
                 </Link>
               );
             })}
           </div>
-          <div className="mt-2 flex gap-2 border-t border-border pt-2">
+          <div className="mt-6 flex gap-2">
             {isGuest ? (
-              <Button variant="primary" size="sm" href="/auth/login" block>
+              <Button variant="primary" href="/auth/login" block>
                 Sign in
               </Button>
             ) : hasChannel ? (
-              <Button variant="primary" size="sm" href="/studio/upload" block>
+              <Button variant="primary" href="/studio/upload" block>
                 <IconVideoPlus />
                 Upload
               </Button>
             ) : null}
-            <Button variant="secondary" size="sm" onClick={toggleTheme}>
+            <Button
+              variant="secondary"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
               {theme === "dark" ? <IconSun /> : <IconMoon />}
             </Button>
           </div>

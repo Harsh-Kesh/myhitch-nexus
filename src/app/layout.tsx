@@ -3,8 +3,8 @@ import "./globals.css";
 import { SITE_URL } from "@/lib/utils";
 import { Providers } from "./providers";
 
-// Font stacks live in tokens.css and resolve locally — see the typography note
-// there for why this build deliberately avoids next/font/google.
+// The typeface is self-hosted from ./fonts via globals.css. See the typography
+// note in tokens.css for why this build deliberately avoids next/font/google.
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F8F9FB",
+  themeColor: "#050608",
   width: "device-width",
   initialScale: 1,
 };
@@ -34,20 +34,16 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en-GB" data-theme="light" suppressHydrationWarning>
+    <html lang="en-GB" data-theme="dark" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                var t = localStorage.getItem('nexus-theme-v2');
-                if (t === 'dark') {
-                  document.documentElement.dataset.theme = 'dark';
-                } else {
-                  document.documentElement.dataset.theme = 'light';
-                }
+                var t = localStorage.getItem('nexus-theme-v3');
+                document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
               } catch (e) {
-                document.documentElement.dataset.theme = 'light';
+                document.documentElement.dataset.theme = 'dark';
               }
             `,
           }}

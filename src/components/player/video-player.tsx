@@ -10,7 +10,7 @@ import {
   IconWorldOff,
 } from "@tabler/icons-react";
 import * as React from "react";
-import { Poster } from "@/components/video/poster";
+import { Poster, artFor } from "@/components/video/poster";
 import { Badge, LiveBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSaveWatchProgress, useCurrentUser } from "@/lib/mock-api/hooks";
@@ -362,7 +362,7 @@ export function VideoPlayer({
     >
       {/* Poster stands in whenever no real media is decoded. */}
       <Poster
-        src={video.thumbnailUrl}
+        src={artFor(video, "wide")}
         alt={video.title}
         gradient={video.posterGradient}
         seed={video.id}
@@ -517,7 +517,7 @@ export function VideoPlayer({
               <IconShoppingBag className="size-4" />
             </span>
             <span className="min-w-0">
-              <span className="block text-2xs uppercase tracking-wide text-white/55">
+              <span className="block text-2xs text-white/55">
                 {activeCommerce.label}
               </span>
               <span className="block truncate text-sm font-medium text-white">
@@ -595,10 +595,12 @@ export function VideoPlayer({
       {/* Chrome */}
       <div
         className={cn(
-          "absolute inset-x-0 bottom-0 transition-opacity duration-200",
+          // Only the controls themselves take taps: the fade behind them reaches over
+          // the big play button on a phone and would swallow presses meant for it.
+          "pointer-events-none absolute inset-x-0 bottom-0 transition-opacity duration-200",
           controlsVisible || !state.playing
-            ? "opacity-100"
-            : "pointer-events-none opacity-0",
+            ? "opacity-100 [&>*>*]:pointer-events-auto"
+            : "opacity-0",
         )}
       >
         {previewLimit != null ? (
@@ -633,7 +635,7 @@ export function VideoPlayer({
 
       {pip ? (
         <div className="pointer-events-none absolute bottom-24 right-3 w-40 overflow-hidden rounded border border-white/20 shadow-lg">
-          <Poster src={video.thumbnailUrl} alt={video.title} gradient={video.posterGradient} seed={`${video.id}-pip`} ratio="video" />
+          <Poster src={artFor(video, "wide")} alt={video.title} gradient={video.posterGradient} seed={`${video.id}-pip`} ratio="video" />
           <span className="absolute inset-x-0 bottom-0 bg-black/70 px-2 py-1 text-2xs text-white/80">
             Picture in picture (UI only)
           </span>
@@ -672,22 +674,24 @@ export function BlockedSurface({
       )}
     >
       <Poster
-        src={video.thumbnailUrl}
+        src={artFor(video, "wide")}
         alt={video.title}
         gradient={video.posterGradient}
         seed={video.id}
+        contentType={video.contentType}
+        hero
         ratio="none"
-        className="absolute inset-0 size-full opacity-35"
+        className="absolute inset-0 size-full opacity-60"
       />
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/65 px-6 text-center backdrop-blur-[2px]">
-        <span className="flex size-12 items-center justify-center rounded-full bg-surface-3 text-fg-muted [&_svg]:size-6">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/60 px-6 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-white/10 text-white [&_svg]:size-6">
           {icon}
         </span>
         <div>
           {/* A heading, not a styled paragraph: this surface replaces the
               player entirely, so it needs to be reachable by screen-reader
               heading navigation. */}
-          <h2 className="font-display text-lg font-semibold text-fg">{title}</h2>
+          <h2 className="font-display text-xl font-bold text-fg sm:text-3xl">{title}</h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-fg-muted">
             {description}
           </p>
@@ -720,26 +724,28 @@ export function PaywallSurface({
       )}
     >
       <Poster
-        src={video.thumbnailUrl}
+        src={artFor(video, "wide")}
         alt={video.title}
         gradient={video.posterGradient}
         seed={video.id}
+        contentType={video.contentType}
+        hero
         ratio="none"
-        className="absolute inset-0 size-full opacity-45"
+        className="absolute inset-0 size-full"
       />
-      <div className="absolute inset-0 nx-scrim" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(0_0_0/0.8),rgb(0_0_0/0.4))]" />
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-5 text-center sm:px-8">
-        <span className="flex size-11 items-center justify-center rounded-full bg-accent-soft text-accent">
+        <span className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg">
           <IconLock className="size-5" />
         </span>
         <div>
-          <h2 className="font-display text-lg font-semibold text-fg sm:text-xl">
+          <h2 className="font-display text-xl font-bold text-fg sm:text-3xl">
             Unlock to watch in full
           </h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-fg-muted">
+          <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-white/80">
             {entitlement.previewSeconds
               ? `A ${formatDuration(entitlement.previewSeconds)} preview is available before you decide.`
-              : "This title requires an entitlement."}
+              : "It plays as soon as you have a Premium or Family plan."}
           </p>
         </div>
 

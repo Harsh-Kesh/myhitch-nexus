@@ -63,7 +63,7 @@ export function Field({
 /* ------------------------------- Input ---------------------------------- */
 
 const controlBase =
-  "w-full rounded border bg-surface-2 text-fg placeholder:text-fg-subtle transition-colors focus:border-accent focus:outline-none focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed";
+  "w-full rounded border bg-surface-2 text-fg placeholder:text-fg-subtle transition-colors hover:border-border-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;
@@ -77,7 +77,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     { className, invalid, leading, trailing, sizeVariant = "md", ...props },
     ref,
   ) {
-    const height = sizeVariant === "sm" ? "h-8 text-sm" : "h-10 text-sm";
+    const height = sizeVariant === "sm" ? "h-9 text-sm" : "h-11 text-sm";
     const input = (
       <input
         ref={ref}
@@ -180,13 +180,13 @@ export interface SelectProps
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   function Select({ className, invalid, sizeVariant = "md", children, ...props }, ref) {
     return (
-      <div className="relative">
+      <div className={cn("relative", className?.match(/(?:\S+:)?(?:max-|min-)?w-\S+/g)?.join(" "))}>
         <select
           ref={ref}
           aria-invalid={invalid || undefined}
           className={cn(
             controlBase,
-            sizeVariant === "sm" ? "h-8 text-sm" : "h-10 text-sm",
+            sizeVariant === "sm" ? "h-9 text-sm" : "h-11 text-sm",
             "appearance-none pl-3 pr-9",
             invalid ? "border-danger" : "border-border",
             className,
@@ -348,6 +348,8 @@ export interface SwitchProps {
   description?: React.ReactNode;
   disabled?: boolean;
   id?: string;
+  /** Names the switch when there is no visible label beside it, as in table cells. */
+  "aria-label"?: string;
 }
 
 export function Switch({
@@ -357,6 +359,7 @@ export function Switch({
   description,
   disabled,
   id,
+  "aria-label": ariaLabel,
 }: SwitchProps) {
   const generatedId = React.useId();
   const switchId = id ?? generatedId;
@@ -381,7 +384,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={typeof label === "string" ? label : undefined}
+        aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(

@@ -25,6 +25,7 @@ export default function SearchPage() {
       description="Search across titles, synopses, creators, businesses, cast and credits. Narrow with the filters on the left."
       initialQuery={query}
       showQueryField
+      layout="poster"
     />
   );
 }

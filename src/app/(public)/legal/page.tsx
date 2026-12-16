@@ -14,12 +14,12 @@ export default async function LegalIndexPage() {
   for (const v of live) byPath.set(pagePath(v)!, v.title);
   const listed = [...byPath].map(([path, title]) => ({ path, title })).sort((a, b) => a.title.localeCompare(b.title));
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-2xl font-semibold text-fg">Legal</h1>
-      <ul className="mt-6 space-y-2 text-sm">
+    <div className="mx-auto max-w-3xl px-4 pb-24 pt-14 sm:px-6 lg:pt-20">
+      <h1 className="nx-wide font-display text-4xl font-bold leading-tight text-fg sm:text-5xl">Legal</h1>
+      <ul className="mt-8 divide-y divide-border border-y border-border">
         {listed.map((d) => (
           <li key={d.path}>
-            <Link href={d.path} className="text-accent underline">
+            <Link href={d.path} className="block py-4 text-lg font-medium text-fg transition-colors hover:text-accent">
               {d.title}
             </Link>
           </li>

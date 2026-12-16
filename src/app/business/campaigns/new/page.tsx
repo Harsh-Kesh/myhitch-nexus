@@ -1060,7 +1060,7 @@ export default function NewCampaignPage() {
               />
               <CardBody className="space-y-4">
                 <div>
-                  <p className="text-2xs uppercase tracking-wide text-fg-subtle">
+                  <p className="text-2xs text-fg-subtle">
                     Addressable audience
                   </p>
                   <p className="font-display text-2xl font-semibold text-fg nx-tnum">

@@ -185,11 +185,18 @@ export type MintStreamUrlResult =
  * lasts the video's length plus an hour (2-12 h) so a player making range requests
  * through a whole film isn't cut off part-way. */
 export async function mintVideoStreamUrl(
-  accountId: string,
+  accountId: string | null,
   videoId: string,
   country: string | null,
+  /** `profileId` applies that viewer profile's age limit; `kind` refuses anything else. */
+  options: { profileId?: string | null; kind?: "video" | "audio" } = {},
 ): Promise<MintStreamUrlResult> {
-  const access = await authorizeVideoAccess({ accountId, videoId, profileId: null, country });
+  const access = await authorizeVideoAccess({
+    accountId,
+    videoId,
+    profileId: options.profileId ?? null,
+    country,
+  });
   if (!access.granted) {
     if (access.blockReason === "unavailable") return { outcome: "not_found" };
     return { outcome: "not_entitled", blockReason: access.blockReason ?? "entitlement-required" };
@@ -204,7 +211,7 @@ export async function mintVideoStreamUrl(
     `select master_asset_path, kind, sample_src, duration_seconds from videos where id = $1 and status = 'published'`,
     [videoId],
   );
-  if (!video) return { outcome: "not_found" };
+  if (!video || (options.kind && video.kind !== options.kind)) return { outcome: "not_found" };
 
   const ttlSeconds = Math.min(Math.max((video.duration_seconds ?? 0) + 3600, 7200), 43_200);
   const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();

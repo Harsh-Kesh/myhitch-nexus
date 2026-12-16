@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { AuthGuard } from "@/components/layout/auth-guard";
-import { Avatar } from "@/components/ui/avatar";
+import { Avatar, avatarBackground } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Switch } from "@/components/ui/field";
@@ -346,7 +346,7 @@ export default function SwitchProfilePage() {
 
   return (
     <AuthGuard>
-      <div className="flex min-h-[calc(100vh-theme(spacing.header)-theme(spacing.24))] flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-8">
+      <div className="flex min-h-[calc(100vh-theme(spacing.header)-theme(spacing.24))] flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-10">
         <div className="w-full max-w-4xl text-center space-y-8 animate-in fade-in-50 duration-200">
           <div>
             <h1 className="font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl md:text-5xl">
@@ -416,7 +416,7 @@ export default function SwitchProfilePage() {
                     </span>
                     <div className="flex items-center gap-1">
                       {isKids ? (
-                        <span className="rounded-full bg-accent/20 px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wider text-accent border border-accent/30">
+                        <span className="rounded-full bg-accent/20 px-1.5 py-0.5 text-3xs font-bold text-accent border border-accent/30">
                           Kids
                         </span>
                       ) : null}
@@ -556,7 +556,7 @@ export default function SwitchProfilePage() {
                     key={idx}
                     type="button"
                     onClick={() => setNewGradientIdx(idx)}
-                    style={{ background: `linear-gradient(135deg, ${g[0]}, ${g[1]})` }}
+                    style={{ background: avatarBackground(g) }}
                     className={cn(
                       "size-10 rounded-full transition-transform",
                       newGradientIdx === idx ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-1 scale-110" : "hover:scale-105 opacity-80 hover:opacity-100",
@@ -628,7 +628,7 @@ export default function SwitchProfilePage() {
                     key={idx}
                     type="button"
                     onClick={() => setEditGradientIdx(idx)}
-                    style={{ background: `linear-gradient(135deg, ${g[0]}, ${g[1]})` }}
+                    style={{ background: avatarBackground(g) }}
                     className={cn(
                       "size-10 rounded-full transition-transform",
                       editGradientIdx === idx ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-1 scale-110" : "hover:scale-105 opacity-80 hover:opacity-100",

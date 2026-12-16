@@ -67,6 +67,8 @@ const config: Config = {
         DEFAULT: "var(--nx-radius)",
         md: "var(--nx-radius)",
         lg: "var(--nx-radius-lg)",
+        xl: "var(--nx-radius-xl)",
+        "2xl": "var(--nx-radius-2xl)",
         full: "var(--nx-radius-full)",
       },
       boxShadow: {
@@ -80,7 +82,8 @@ const config: Config = {
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       fontSize: {
-        "2xs": ["0.6875rem", { lineHeight: "1rem", letterSpacing: "0.02em" }],
+        "3xs": ["0.6875rem", { lineHeight: "1rem" }],
+        "2xs": ["0.75rem", { lineHeight: "1rem" }],
       },
       screens: {
         xs: "480px",
@@ -112,6 +115,22 @@ const config: Config = {
         "live-pulse": {
           "0%, 100%": { opacity: "1", transform: "scale(1)" },
           "50%": { opacity: "0.45", transform: "scale(0.82)" },
+        },
+        "rise-in": {
+          from: { opacity: "0", transform: "translateY(28px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "hero-drift": {
+          from: { transform: "scale(1.02)" },
+          to: { transform: "scale(1.12)" },
+        },
+        ambient: {
+          from: { transform: "translate3d(-3%, -2%, 0) scale(1.05)" },
+          to: { transform: "translate3d(4%, 3%, 0) scale(1.18)" },
+        },
+        "ring-pulse": {
+          "0%": { opacity: "0.7", transform: "scale(1)" },
+          "100%": { opacity: "0", transform: "scale(1.7)" },
         },
         shimmer: {
           "100%": { transform: "translateX(100%)" },
@@ -146,6 +165,10 @@ const config: Config = {
         "slide-down": "slide-down 200ms cubic-bezier(0.22, 1, 0.36, 1)",
         "scale-in": "scale-in 140ms cubic-bezier(0.22, 1, 0.36, 1)",
         "live-pulse": "live-pulse 1.6s ease-in-out infinite",
+        "rise-in": "rise-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both",
+        "hero-drift": "hero-drift 14s ease-out both",
+        ambient: "ambient 9s ease-in-out infinite alternate",
+        "ring-pulse": "ring-pulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite",
         shimmer: "shimmer 1.6s infinite",
         "toast-in": "toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1)",
         "node-pulse": "node-pulse 1.5s ease-in-out infinite",

@@ -65,10 +65,10 @@ export default function SetPasswordPage() {
   return (
     <div>
       <div className="mb-6">
-        <NexusMark className="h-10 w-auto" />
+        <NexusMark className="h-16 w-auto" />
       </div>
 
-      <h1 className="font-display text-2xl font-semibold text-fg">Set a new password</h1>
+      <h1 className="font-display text-3xl font-bold text-fg sm:text-4xl">Set a new password</h1>
       <p className="mt-1.5 text-sm text-fg-muted">
         {currentUser?.mustChangePassword
           ? "You're signing in with a temporary password an admin gave you — set your own before continuing."

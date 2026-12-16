@@ -184,7 +184,7 @@ export function MultiSelect({
               grouped.map(([group, groupOptions]) => (
                 <li key={group || "default"}>
                   {group ? (
-                    <p className="px-2.5 pb-1 pt-2.5 text-2xs font-semibold uppercase tracking-wide text-fg-subtle">
+                    <p className="px-2.5 pb-1 pt-2.5 text-2xs font-semibold text-fg-subtle">
                       {group}
                     </p>
                   ) : null}

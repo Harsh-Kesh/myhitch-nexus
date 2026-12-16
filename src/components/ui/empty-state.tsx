@@ -26,17 +26,17 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-surface/40 text-center",
-        compact ? "px-5 py-8" : "px-6 py-14",
+        "flex flex-col items-center justify-center rounded-lg bg-gradient-to-b from-surface-2/70 to-transparent text-center",
+        compact ? "px-5 py-10" : "px-6 py-20",
         className,
       )}
     >
       {icon ? (
-        <span className="mb-3 inline-flex size-11 items-center justify-center rounded-full bg-surface-3 text-fg-subtle [&_svg]:size-5">
+        <span className="mb-4 inline-flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent [&_svg]:size-6">
           {icon}
         </span>
       ) : null}
-      <p className="font-display text-base font-semibold text-fg">{title}</p>
+      <p className="nx-wide font-display text-xl font-semibold text-fg">{title}</p>
       {description ? (
         <p className="mt-1.5 max-w-md text-sm leading-relaxed text-fg-muted">
           {description}
@@ -93,7 +93,7 @@ export function RailSkeleton({
         "grid gap-4",
         wide
           ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 3xl:grid-cols-6"
-          : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8",
+          : "grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6",
       )}
     >
       {Array.from({ length: count }, (_, index) => (

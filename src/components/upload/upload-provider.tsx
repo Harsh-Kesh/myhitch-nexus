@@ -289,7 +289,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
 
       {/* Floating Background Upload Progress Widget */}
       {activeUpload && !widgetDismissed && activeUpload.phase !== "idle" && (!activeUpload.accountId || activeUpload.accountId === currentUser?.id) ? (
-        <div className="fixed bottom-5 right-5 z-[99] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2 rounded-xl border border-border bg-surface-2/95 p-3.5 shadow-2xl backdrop-blur-md transition-all animate-slide-up">
+        <div className="fixed bottom-[calc(var(--nx-dock-h)+1.25rem)] right-5 z-[99] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2 rounded-xl border border-border bg-surface-2/95 p-3.5 shadow-2xl backdrop-blur-md transition-all animate-slide-up">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <span

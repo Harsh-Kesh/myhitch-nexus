@@ -64,6 +64,8 @@ export interface VideoSummary {
    * playback readiness. "none" for every seeded video (nothing to process). */
   processingStatus: "none" | "awaiting_transcode";
   thumbnailUrl: string | null;
+  heroUrl: string | null;
+  genres: string[];
   // Found by actually clicking through the app, not by static review: VideoCard passes
   // this straight into <Poster gradient={...}>, which indexes it unconditionally with
   // no fallback — this is load-bearing UI, not decoration (see the migration comment in
@@ -107,6 +109,8 @@ interface VideoSummaryRow {
   status: string;
   processing_status: "none" | "awaiting_transcode";
   thumbnail_url: string | null;
+  hero_url: string | null;
+  genres: string[] | null;
   poster_gradient: [string, string];
   duration_seconds: number;
   release_date: string | null;
@@ -152,7 +156,7 @@ interface VideoSummaryRow {
 const VIDEO_SUMMARY_COLUMNS = `
   v.id, v.slug, v.title, v.synopsis, v.channel_id,
   o.name as channel_name, o.handle as channel_handle,
-  v.content_type, v.kind, v.status, v.processing_status, v.thumbnail_url, v.poster_gradient, v.duration_seconds,
+  v.content_type, v.kind, v.status, v.processing_status, v.thumbnail_url, v.hero_url, v.poster_gradient, v.duration_seconds,
   v.release_date, v.published_at, v.scheduled_for, v.language, v.country,
   v.views, v.unique_viewers, v.likes, v.rating_average, v.rating_count,
   v.comment_count, v.watch_time_seconds, v.completion_rate,
@@ -160,7 +164,10 @@ const VIDEO_SUMMARY_COLUMNS = `
   p.buy_price_minor, p.buy_price_currency, p.ppv_price_minor, p.ppv_price_currency,
   p.rental_window_hours, p.membership_tier, p.sponsored, p.sponsor_name,
   r.declared_owner, r.ownership_confirmed, r.licence_start, r.licence_end,
-  r.permitted_countries, r.blocked_countries, r.age_rating, r.content_labels
+  r.permitted_countries, r.blocked_countries, r.age_rating, r.content_labels,
+  (select array_agg(c.name order by c.name) from video_categories vc
+     join categories c on c.id = vc.category_id
+    where vc.video_id = v.id and c.slug not in ('feature-films', 'series')) as genres
 `;
 
 const VIDEO_SUMMARY_JOINS = `
@@ -183,6 +190,8 @@ function mapVideoSummary(row: VideoSummaryRow): VideoSummary {
     status: row.status,
     processingStatus: row.processing_status,
     thumbnailUrl: row.thumbnail_url,
+    heroUrl: row.hero_url,
+    genres: row.genres ?? [],
     posterGradient: row.poster_gradient,
     durationSeconds: row.duration_seconds,
     releaseDate: row.release_date,
@@ -536,7 +545,7 @@ export async function getFeaturedRails(accountId: string | null, profileId: stri
     getVideosByType("nonprofit", 4),
     getVideosByType("tourism", 4),
     getRecommendedVideos(continueIds, 12),
-    getTopViewedVideos(4),
+    getTopViewedVideos(6),
   ]);
 
   const rails: FeaturedRail[] = [
@@ -698,7 +707,6 @@ export async function searchVideos(params: SearchVideosParams): Promise<SearchVi
 }
 
 export interface VideoDetail extends VideoSummary {
-  heroUrl: string | null;
   productionCompany: string | null;
   hasAudioDescription: boolean;
   trailerAvailable: boolean;
@@ -731,7 +739,6 @@ export async function getVideoById(id: string): Promise<VideoDetail | null> {
   await activateScheduledVideos();
   const row = await queryOne<
     VideoSummaryRow & {
-      hero_url: string | null;
       production_company: string | null;
       has_audio_description: boolean;
       trailer_available: boolean;
@@ -745,7 +752,7 @@ export async function getVideoById(id: string): Promise<VideoDetail | null> {
     }
   >(
     `select ${VIDEO_SUMMARY_COLUMNS},
-       v.hero_url, v.production_company, v.has_audio_description, v.trailer_available,
+       v.production_company, v.has_audio_description, v.trailer_available,
        v.language_code, v.sample_src, v.watermark_enabled,
        v.series_id, s.title as series_title, v.season_number, v.episode_number
      from videos v
@@ -789,7 +796,6 @@ export async function getVideoById(id: string): Promise<VideoDetail | null> {
 
   return {
     ...mapVideoSummary(row),
-    heroUrl: row.hero_url,
     productionCompany: row.production_company,
     hasAudioDescription: row.has_audio_description,
     trailerAvailable: row.trailer_available,

@@ -3,22 +3,31 @@
 import {
   IconAdjustmentsHorizontal,
   IconMoodEmpty,
+  IconSearch,
   IconX,
 } from "@tabler/icons-react";
 import * as React from "react";
+import {
+  ListenActions,
+  SleeveFan,
+  TrackGrid,
+} from "@/components/music/track-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, RailSkeleton } from "@/components/ui/empty-state";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Chip, Segmented } from "@/components/ui/choice";
+import { Field, Input } from "@/components/ui/field";
+import { BrowseBanner } from "./browse-banner";
 import { VideoGrid } from "@/components/video/rail";
-import { CONTENT_TYPE_LABELS, categories } from "@/lib/mock-api/data/categories";
-import { useSearchVideos, useToggleWatchlist, useWatchlist } from "@/lib/mock-api/hooks";
+import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
+import { useCategories, useSearchVideos } from "@/lib/mock-api/hooks";
 import type {
   AccessModel,
   AgeRating,
   ContentType,
   SearchFilters,
 } from "@/lib/mock-api/types";
+import { useWatchlistAction } from "@/lib/use-watchlist-action";
 import { cn, formatNumber } from "@/lib/utils";
 
 const ACCESS_LABELS: Record<AccessModel, string> = {
@@ -34,7 +43,11 @@ const ACCESS_LABELS: Record<AccessModel, string> = {
 // Only the access models the current pricing model actually offers (2026-09-20) — rent/
 // buy/ppv/membership are retired, but AccessModel and ACCESS_LABELS above keep every
 // historical value so old catalogue rows still render a real label instead of "undefined".
-const FILTERABLE_ACCESS_MODELS: AccessModel[] = ["free", "ad-supported", "subscription"];
+const FILTERABLE_ACCESS_MODELS: AccessModel[] = [
+  "free",
+  "ad-supported",
+  "subscription",
+];
 
 const AGE_RATINGS: AgeRating[] = ["U", "PG", "12", "15", "18"];
 
@@ -46,12 +59,15 @@ const DURATION_BANDS = [
   { id: "feature", label: "Over 1 hour", min: 3_600, max: undefined },
 ];
 
-const SORTS: Array<{ value: NonNullable<SearchFilters["sort"]>; label: string }> = [
+const SORTS: Array<{
+  value: NonNullable<SearchFilters["sort"]>;
+  label: string;
+}> = [
   { value: "relevance", label: "Relevance" },
-  { value: "popular", label: "Most viewed" },
-  { value: "newest", label: "Newest first" },
-  { value: "rating", label: "Highest rated" },
-  { value: "duration", label: "Longest first" },
+  { value: "popular", label: "Popular" },
+  { value: "newest", label: "Latest" },
+  { value: "rating", label: "Rating" },
+  { value: "duration", label: "Longest" },
 ];
 
 export interface BrowseViewProps {
@@ -62,7 +78,10 @@ export interface BrowseViewProps {
   lockedCategoryId?: string;
   initialQuery?: string;
   showQueryField?: boolean;
-  layout?: "wide" | "poster";
+  /** "album": square sleeves that play in the music player. */
+  layout?: "wide" | "poster" | "album";
+  /** Sits above the title: the way back up. */
+  back?: React.ReactNode;
 }
 
 export function BrowseView({
@@ -73,6 +92,7 @@ export function BrowseView({
   initialQuery = "",
   showQueryField,
   layout = "wide",
+  back,
 }: BrowseViewProps) {
   const [query, setQuery] = React.useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = React.useState(initialQuery);
@@ -101,6 +121,7 @@ export function BrowseView({
 
   React.useEffect(() => {
     setQuery(initialQuery);
+    if (initialQuery) setSort("relevance");
   }, [initialQuery]);
 
   const band = DURATION_BANDS.find((item) => item.id === duration)!;
@@ -108,7 +129,8 @@ export function BrowseView({
   const filters = React.useMemo<SearchFilters>(
     () => ({
       query: debouncedQuery || undefined,
-      contentTypes: lockedContentTypes ?? (contentTypes.length ? contentTypes : undefined),
+      contentTypes:
+        lockedContentTypes ?? (contentTypes.length ? contentTypes : undefined),
       categoryIds: categoryIds.length ? categoryIds : undefined,
       accessModels: accessModels.length ? accessModels : undefined,
       ageRatings: ageRatings.length ? ageRatings : undefined,
@@ -142,8 +164,9 @@ export function BrowseView({
   );
 
   const { data, isLoading } = useSearchVideos(filters);
-  const { data: watchlist = [] } = useWatchlist();
-  const toggleWatchlist = useToggleWatchlist();
+  // The catalogue's own categories: search filters by their ids.
+  const { data: categories = [] } = useCategories();
+  const { ids: watchlist, toggle: toggleWatchlist } = useWatchlistAction();
 
   const relevantCategories = React.useMemo(
     () =>
@@ -152,7 +175,7 @@ export function BrowseView({
             lockedContentTypes.includes(category.contentType),
           )
         : categories,
-    [lockedContentTypes],
+    [categories, lockedContentTypes],
   );
 
   const activeFilterCount =
@@ -183,7 +206,11 @@ export function BrowseView({
   };
 
   const toggle = <T,>(list: T[], value: T, setter: (next: T[]) => void) => {
-    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
+    setter(
+      list.includes(value)
+        ? list.filter((item) => item !== value)
+        : [...list, value],
+    );
   };
 
   const filterPanel = (
@@ -195,7 +222,9 @@ export function BrowseView({
               key={type}
               active={contentTypes.includes(type)}
               onClick={() => toggle(contentTypes, type, setContentTypes)}
-              count={data?.facets.contentTypes.find((f) => f.value === type)?.count}
+              count={
+                data?.facets.contentTypes.find((f) => f.value === type)?.count
+              }
             >
               {CONTENT_TYPE_LABELS[type]}
             </FilterChip>
@@ -203,18 +232,21 @@ export function BrowseView({
         </FilterGroup>
       ) : null}
 
-      <FilterGroup label="Category">
-        {relevantCategories.map((category) => (
-          <FilterChip
-            key={category.id}
-            active={categoryIds.includes(category.id)}
-            disabled={category.id === lockedCategoryId}
-            onClick={() => toggle(categoryIds, category.id, setCategoryIds)}
-          >
-            {category.name}
-          </FilterChip>
-        ))}
-      </FilterGroup>
+      {/* A section page already offers its categories above the results. */}
+      {!lockedContentTypes || lockedCategoryId ? (
+        <FilterGroup label="Category">
+          {relevantCategories.map((category) => (
+            <FilterChip
+              key={category.id}
+              active={categoryIds.includes(category.id)}
+              disabled={category.id === lockedCategoryId}
+              onClick={() => toggle(categoryIds, category.id, setCategoryIds)}
+            >
+              {category.name}
+            </FilterChip>
+          ))}
+        </FilterGroup>
+      ) : null}
 
       <FilterGroup label="Access & price">
         {FILTERABLE_ACCESS_MODELS.map((model) => (
@@ -222,7 +254,9 @@ export function BrowseView({
             key={model}
             active={accessModels.includes(model)}
             onClick={() => toggle(accessModels, model, setAccessModels)}
-            count={data?.facets.accessModels.find((f) => f.value === model)?.count}
+            count={
+              data?.facets.accessModels.find((f) => f.value === model)?.count
+            }
           >
             {ACCESS_LABELS[model]}
           </FilterChip>
@@ -267,7 +301,10 @@ export function BrowseView({
             {facet.value}
           </FilterChip>
         ))}
-        <FilterChip active={hasSubtitles} onClick={() => setHasSubtitles((v) => !v)}>
+        <FilterChip
+          active={hasSubtitles}
+          onClick={() => setHasSubtitles((v) => !v)}
+        >
           Has subtitles
         </FilterChip>
       </FilterGroup>
@@ -319,129 +356,195 @@ export function BrowseView({
     </div>
   );
 
-  return (
-    <div className="px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold text-fg sm:text-3xl">
-            {title}
-          </h1>
-          {description ? (
-            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-fg-muted">
-              {description}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex items-center gap-2">
-          <Select
-            aria-label="Sort results"
-            value={sort}
-            onChange={(event) =>
-              setSort(event.target.value as NonNullable<SearchFilters["sort"]>)
-            }
-            sizeVariant="sm"
-            className="w-44"
-          >
-            {SORTS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </Select>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setPanelOpen((current) => !current)}
-            className="lg:hidden"
-          >
-            <IconAdjustmentsHorizontal />
-            Filters
-            {activeFilterCount > 0 ? (
-              <Badge tone="accent" size="sm">
-                {activeFilterCount}
-              </Badge>
-            ) : null}
-          </Button>
-        </div>
-      </div>
-
-      {showQueryField ? (
-        <div className="mt-4 max-w-xl">
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search titles, creators, cast, businesses…"
-            aria-label="Search"
-          />
-        </div>
+  const heading = (
+    <>
+      <h1 className="font-display text-4xl font-bold leading-none text-fg sm:text-5xl lg:text-6xl">
+        {title}
+      </h1>
+      {description ? (
+        <p className="mt-4 max-w-2xl text-base leading-relaxed text-fg-muted">
+          {description}
+        </p>
       ) : null}
+    </>
+  );
+  // Search opens on its box; every other page opens on its pictures.
+  const banner = layout !== "album" && !showQueryField;
 
-      <div className="mt-6 flex gap-8">
-        <aside
-          className={cn(
-            "w-64 shrink-0",
-            panelOpen
-              ? "fixed inset-0 z-50 w-full overflow-y-auto bg-bg p-4 lg:static lg:z-auto lg:w-64 lg:bg-transparent lg:p-0"
-              : "hidden lg:block",
-          )}
-        >
-          {panelOpen ? (
-            <div className="mb-4 flex items-center justify-between lg:hidden">
-              <p className="font-display text-lg font-semibold">Filters</p>
+  return (
+    <div>
+      {banner ? (
+        <BrowseBanner
+          back={back}
+          title={title}
+          description={description}
+          videos={data?.items ?? []}
+        />
+      ) : null}
+      <div
+        className={cn(
+          "px-4 pb-8 sm:px-6 sm:pb-12 lg:px-10",
+          banner ? "pt-2" : "pt-8 sm:pt-12",
+        )}
+      >
+        {layout === "album" ? (
+          <div className="relative isolate -mx-4 -mt-8 px-4 pt-10 sm:-mx-6 sm:-mt-12 sm:px-6 sm:pt-16 lg:-mx-10 lg:px-10 lg:pb-12 lg:pt-28">
+            <SleeveFan tracks={data?.items ?? []} />
+            {heading}
+            <ListenActions tracks={data?.items ?? []} />
+          </div>
+        ) : showQueryField ? (
+          <div className="mx-auto max-w-3xl text-center [&_p]:mx-auto">
+            {heading}
+          </div>
+        ) : null}
+
+        {showQueryField ? (
+          <div className="mx-auto mt-8 max-w-3xl">
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search titles, creators, cast, businesses…"
+              aria-label="Search"
+              leading={<IconSearch />}
+              className="h-16 rounded-full text-base shadow-lg"
+            />
+          </div>
+        ) : null}
+
+        <div className="mt-8 flex gap-10 lg:mt-12">
+          <aside
+            className={cn(
+              "w-72 shrink-0",
+              panelOpen
+                ? "fixed inset-0 z-50 w-full overflow-y-auto bg-bg px-5 py-5 lg:static lg:z-auto lg:w-72 lg:self-start lg:rounded-xl lg:border lg:border-border lg:bg-surface/60 lg:p-6"
+                : "hidden self-start rounded-xl border border-border bg-surface/60 p-6 lg:block",
+            )}
+          >
+            {panelOpen ? (
+              <div className="mb-4 flex items-center justify-between lg:hidden">
+                <p className="font-display text-lg font-semibold">Filters</p>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close filters"
+                  onClick={() => setPanelOpen(false)}
+                >
+                  <IconX />
+                </Button>
+              </div>
+            ) : null}
+            {filterPanel}
+            {panelOpen ? (
               <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close filters"
+                variant="primary"
+                block
+                className="mt-6 lg:hidden"
                 onClick={() => setPanelOpen(false)}
               >
-                <IconX />
+                Show {formatNumber(data?.total ?? 0)} results
               </Button>
+            ) : null}
+          </aside>
+
+          <div className="min-w-0 flex-1">
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+              <p className="text-sm text-fg-muted nx-tnum">
+                {isLoading
+                  ? "Searching…"
+                  : `${formatNumber(data?.total ?? 0)} ${
+                      (data?.total ?? 0) === 1 ? "title" : "titles"
+                    }`}
+                {debouncedQuery ? ` for “${debouncedQuery}”` : ""}
+              </p>
+              <div className="flex min-w-0 max-w-full items-center gap-2">
+                <div className="min-w-0 overflow-x-auto [scrollbar-width:none]">
+                  <Segmented
+                    label="Sort results"
+                    items={SORTS.filter(
+                      (item) =>
+                        item.value !== "relevance" ||
+                        debouncedQuery ||
+                        sort === "relevance",
+                    )}
+                    value={sort}
+                    onChange={setSort}
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  onClick={() => setPanelOpen((current) => !current)}
+                  className="shrink-0 lg:hidden"
+                >
+                  <IconAdjustmentsHorizontal />
+                  Filters
+                  {activeFilterCount > 0 ? (
+                    <Badge tone="accent" size="sm">
+                      {activeFilterCount}
+                    </Badge>
+                  ) : null}
+                </Button>
+              </div>
             </div>
-          ) : null}
-          {filterPanel}
-          {panelOpen ? (
-            <Button
-              variant="primary"
-              block
-              className="mt-6 lg:hidden"
-              onClick={() => setPanelOpen(false)}
-            >
-              Show {formatNumber(data?.total ?? 0)} results
-            </Button>
-          ) : null}
-        </aside>
 
-        <div className="min-w-0 flex-1">
-          <p className="mb-4 text-sm text-fg-muted nx-tnum">
-            {isLoading
-              ? "Searching…"
-              : `${formatNumber(data?.total ?? 0)} ${
-                  (data?.total ?? 0) === 1 ? "title" : "titles"
-                }`}
-            {debouncedQuery ? ` for “${debouncedQuery}”` : ""}
-          </p>
+            {!lockedCategoryId &&
+            relevantCategories.length > 1 &&
+            lockedContentTypes ? (
+              <div className="-mx-4 mb-8 overflow-x-auto px-4 py-1.5 [scrollbar-width:none] sm:mx-0 sm:px-0">
+                <div
+                  role="group"
+                  aria-label="Category"
+                  className="flex w-max gap-2"
+                >
+                  <Chip
+                    active={categoryIds.length === 0}
+                    onClick={() => setCategoryIds([])}
+                  >
+                    Everything
+                  </Chip>
+                  {relevantCategories.map((category) => (
+                    <Chip
+                      key={category.id}
+                      active={categoryIds.includes(category.id)}
+                      onClick={() =>
+                        toggle(categoryIds, category.id, setCategoryIds)
+                      }
+                    >
+                      {category.name}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
-          {isLoading ? (
-            <RailSkeleton count={12} wide={layout === "wide"} />
-          ) : data && data.items.length > 0 ? (
-            <VideoGrid
-              videos={data.items}
-              layout={layout}
-              watchlist={watchlist.map((item) => item.id)}
-              onToggleWatchlist={(id) => toggleWatchlist.mutate(id)}
-            />
-          ) : (
-            <EmptyState
-              icon={<IconMoodEmpty />}
-              title="Nothing matches those filters"
-              description="Try widening the age rating, removing a language filter, or clearing the release-year range."
-              action={
-                activeFilterCount > 0
-                  ? { label: "Clear all filters", onClick: clearAll }
-                  : { label: "Browse everything", href: "/explore" }
-              }
-            />
-          )}
+            {isLoading ? (
+              <RailSkeleton count={12} wide={layout === "wide"} />
+            ) : data && data.items.length > 0 && layout === "album" ? (
+              <TrackGrid
+                tracks={data.items}
+                watchlist={watchlist}
+                onToggleWatchlist={toggleWatchlist}
+              />
+            ) : data && data.items.length > 0 ? (
+              <VideoGrid
+                videos={data.items}
+                layout={layout === "poster" ? "poster" : "wide"}
+                watchlist={watchlist}
+                onToggleWatchlist={toggleWatchlist}
+              />
+            ) : (
+              <EmptyState
+                icon={<IconMoodEmpty />}
+                title="Nothing matches those filters"
+                description="Try widening the age rating, removing a language filter, or clearing the release-year range."
+                action={
+                  activeFilterCount > 0
+                    ? { label: "Clear all filters", onClick: clearAll }
+                    : { label: "Browse everything", href: "/explore" }
+                }
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -457,10 +560,10 @@ function FilterGroup({
 }) {
   return (
     <div>
-      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+      <h2 className="mb-2.5 text-sm font-semibold text-fg [font-stretch:100%]">
         {label}
       </h2>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
+      <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   );
 }
@@ -485,16 +588,23 @@ function FilterChip({
       disabled={disabled}
       aria-pressed={active}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.8125rem] leading-4 transition-[color,background-color,border-color,transform] duration-300 hover:-translate-y-0.5",
         active
-          ? "border-accent bg-accent/10 font-medium text-accent-hover"
-          : "border-border bg-surface-2 text-fg-muted hover:border-border-strong hover:text-fg",
+          ? "border-accent bg-accent font-semibold text-accent-fg"
+          : "border-border-strong/60 text-fg-muted hover:border-accent hover:text-fg",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
       {children}
       {count != null ? (
-        <span className="text-2xs text-fg-subtle nx-tnum">{count}</span>
+        <span
+          className={cn(
+            "text-2xs nx-tnum",
+            active ? "text-accent-fg" : "text-fg-subtle",
+          )}
+        >
+          {count}
+        </span>
       ) : null}
     </button>
   );

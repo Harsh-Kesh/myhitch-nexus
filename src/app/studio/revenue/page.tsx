@@ -256,7 +256,7 @@ export default function StudioRevenuePage() {
         {user && user.channelId !== channelId && (
           <div className="rounded-lg border border-info/30 bg-info/5 p-4 flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-info">Collaborator Role Scoping Active</p>
+              <p className="text-xs font-semibold text-info">Collaborator Role Scoping Active</p>
               <p className="mt-0.5 text-xs text-fg-muted">
                 You are accessing studio tools under assigned permissions. <span className="font-medium text-fg">Co-Host / Manager</span> roles hold full withdrawal rights; <span className="font-medium text-fg">Video Editors</span> have view-only financial analytics.
               </p>
@@ -280,7 +280,7 @@ export default function StudioRevenuePage() {
                   Brand sponsorships pitch drafts published on Exchange Hub are synced and fulfilled via MYHitch Connect cross-platform integration.
                 </p>
               </div>
-              <div className="rounded-lg border border-purple-500/25 bg-purple-500/5 p-4">
+              <div className="rounded-lg border border-info/25 bg-info/5 p-4">
                 <div className="flex items-center gap-2">
                   <Badge tone="info" size="sm">MYHitch Pass</Badge>
                   <p className="text-sm font-semibold text-fg">Live Ticketing & Pay-Per-View</p>

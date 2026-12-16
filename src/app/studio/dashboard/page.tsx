@@ -33,6 +33,7 @@ import {
   useModerationComments,
   useOwnedChannelId,
 } from "@/lib/mock-api/hooks";
+import { artworkStyle } from "@/lib/artwork";
 import {
   compactNumber,
   formatCurrency,
@@ -277,9 +278,7 @@ export default function StudioDashboardPage() {
                       <span
                         aria-hidden
                         className="h-9 w-16 shrink-0 rounded"
-                        style={{
-                          backgroundImage: `linear-gradient(140deg, ${video.posterGradient[0]}, ${video.posterGradient[1]})`,
-                        }}
+                        style={artworkStyle(video)}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-fg">

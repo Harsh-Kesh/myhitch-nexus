@@ -8,7 +8,7 @@ export default function AuthLayout({
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_minmax(0,34rem)]">
       {/* Editorial panel — desktop only. Keeps the form column uncluttered. */}
-      <aside className="relative hidden overflow-hidden lg:block">
+      <aside data-surface="cinema" className="relative isolate hidden overflow-hidden lg:block">
         {/* Backdrop photograph */}
         <AuthBackdrop />
         {/* Dark scrim so text stays legible over the image */}
@@ -22,16 +22,16 @@ export default function AuthLayout({
         />
 
         <div className="absolute inset-0 flex flex-col justify-end p-10">
-          <div className="max-w-md">
-            <h2 className="font-display text-3xl font-semibold leading-tight text-white">
+          <div className="max-w-xl">
+            <h2 className="nx-wide font-display text-4xl font-bold leading-[1.02] text-white xl:text-6xl">
               One account. Every kind of video.
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-white/70">
+            <p className="mt-5 max-w-md text-base leading-relaxed text-white/80">
               Watch films and live events, publish as a creator, run a business
               channel, buy advertising, or manage an organisation — all from the
               same identity, with the permissions that fit your role.
             </p>
-            <ul className="mt-6 space-y-2.5 text-sm text-white/70">
+            <ul className="mt-6 space-y-2.5 text-[0.9375rem] text-white/80">
               {[
                 "Publish to a global catalogue with rights and territory controls",
                 "Monetise with advertising, rentals, purchases and memberships",

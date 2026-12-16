@@ -8,6 +8,7 @@ export default function PodcastsPage() {
       title="Podcasts"
       description="Interviews, true crime, comedy and conversation shows from independent creators. Free with ads, or included with a Nexus plan."
       lockedContentTypes={["podcast"]}
+      layout="album"
     />
   );
 }

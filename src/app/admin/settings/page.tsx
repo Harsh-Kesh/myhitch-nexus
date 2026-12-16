@@ -99,6 +99,7 @@ export default function AdminSettingsPage() {
                   </span>,
                   <Switch
                     key="f"
+                    aria-label={`Feature ${category.name}`}
                     checked={category.featured}
                     onCheckedChange={(value) =>
                       updateTable.mutate({
@@ -153,6 +154,7 @@ export default function AdminSettingsPage() {
                   </Badge>,
                   <Switch
                     key="g"
+                    aria-label={`Age-gate ${label.label} automatically`}
                     checked={label.autoAgeGate}
                     onCheckedChange={(value) =>
                       updateTable.mutate({
@@ -195,6 +197,7 @@ export default function AdminSettingsPage() {
                   </span>,
                   <Switch
                     key="a"
+                    aria-label={`${rule.name} is active`}
                     checked={rule.active}
                     onCheckedChange={(value) =>
                       updateTable.mutate({
@@ -308,6 +311,7 @@ export default function AdminSettingsPage() {
                   </span>,
                   <Switch
                     key="e"
+                    aria-label={`Accept ${currency.code}`}
                     checked={currency.enabled}
                     onCheckedChange={(value) =>
                       updateTable.mutate({
@@ -561,7 +565,7 @@ function ConfigTable({
               <th
                 key={label}
                 scope="col"
-                className="px-5 py-2.5 text-left text-2xs font-semibold uppercase tracking-wide text-fg-subtle"
+                className="px-5 py-2.5 text-left text-2xs font-semibold text-fg-subtle"
               >
                 {label}
               </th>

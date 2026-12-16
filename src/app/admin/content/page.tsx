@@ -14,6 +14,7 @@ import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
 import { channelById } from "@/lib/mock-api/data/channels";
 import { useSearchVideos } from "@/lib/mock-api/hooks";
 import type { ContentType, Video } from "@/lib/mock-api/types";
+import { artworkStyle } from "@/lib/artwork";
 import { compactNumber, formatDate } from "@/lib/utils";
 
 export default function AdminContentPage() {
@@ -38,9 +39,7 @@ export default function AdminContentPage() {
           <span
             aria-hidden
             className="h-9 w-16 shrink-0 rounded"
-            style={{
-              backgroundImage: `linear-gradient(140deg, ${row.posterGradient[0]}, ${row.posterGradient[1]})`,
-            }}
+            style={artworkStyle(row)}
           />
           <span className="min-w-0">
             <Link

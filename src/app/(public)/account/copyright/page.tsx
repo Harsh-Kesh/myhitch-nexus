@@ -113,7 +113,7 @@ export default function CopyrightPage() {
             />
             <CardBody className="space-y-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">Claim</p>
+                <p className="text-xs font-semibold text-fg-subtle">Claim</p>
                 <p className="mt-1 text-sm text-fg-muted">
                   From {item.claimantName}
                   {item.claimantOrganization ? ` (${item.claimantOrganization})` : ""}: {item.infringementDescription}
@@ -122,7 +122,7 @@ export default function CopyrightPage() {
 
               {item.counterNoticeStatement ? (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                  <p className="text-xs font-semibold text-fg-subtle">
                     Your counter-notice
                   </p>
                   <p className="mt-1 text-sm text-fg-muted">{item.counterNoticeStatement}</p>

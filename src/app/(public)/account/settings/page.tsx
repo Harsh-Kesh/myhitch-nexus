@@ -259,7 +259,7 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+            <p className="mb-2 text-xs font-semibold text-fg-subtle">
               Signed-in devices
             </p>
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">

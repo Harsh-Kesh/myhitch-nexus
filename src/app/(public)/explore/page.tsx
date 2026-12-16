@@ -116,26 +116,27 @@ export default function ExplorePage() {
       <BrowseView
         title="Everything on Nexus"
         description="Filter the whole catalogue by type, category, access model, language, age rating and release year."
+        layout="poster"
       />
 
-      <section className="border-t border-border px-4 py-7 sm:px-6 lg:px-8">
+      <section className="mt-8 px-4 pb-6 sm:px-6 lg:px-10">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="font-display text-xl font-semibold text-fg sm:text-2xl">
+            <h2 className="font-display text-2xl font-semibold text-fg sm:text-3xl">
               Browse by category
             </h2>
-            <p className="mt-1 max-w-xl text-xs text-fg-muted">
+            <p className="mt-1 max-w-xl text-sm text-fg-muted">
               Expand a type to jump straight to one of its categories.
             </p>
           </div>
-          <span className="text-2xs font-medium text-fg-subtle">
+          <span className="text-sm font-medium text-fg-subtle">
             {isLoading ? "Loading…" : `${categories?.length ?? 0} categories available`}
           </span>
         </div>
       </section>
 
       {isLoading ? null : (
-        <div className="divide-y divide-border border-t border-border">
+        <div className="mx-4 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface/60 sm:mx-6 lg:mx-10">
           {grouped.map((group) => {
             const isOpen = expanded.has(group.type);
             return (
@@ -144,9 +145,9 @@ export default function ExplorePage() {
                   type="button"
                   onClick={() => toggleExpanded(group.type)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between gap-2 px-4 py-4 text-left transition-colors hover:bg-surface-2 sm:px-6 lg:px-8"
+                  className="flex w-full items-center justify-between gap-2 px-4 py-5 text-left transition-[background-color,padding] duration-300 hover:bg-surface-2 sm:px-6 hover:sm:pl-8"
                 >
-                  <span className="flex items-center gap-2 font-display text-sm font-semibold text-fg">
+                  <span className="flex items-center gap-2 font-display text-lg font-semibold text-fg">
                     {CONTENT_TYPE_LABELS[group.type]}
                     <span className="rounded-full bg-surface-2 px-2 py-0.5 text-3xs font-medium text-fg-subtle nx-tnum">
                       {group.items.length}
@@ -158,12 +159,12 @@ export default function ExplorePage() {
                 </button>
 
                 {isOpen ? (
-                  <div className="grid grid-cols-1 gap-2.5 px-4 pb-6 sm:grid-cols-2 sm:px-6 md:grid-cols-3 lg:grid-cols-4 lg:px-8 xl:grid-cols-5">
+                  <div className="grid grid-cols-1 animate-rise-in gap-3 px-4 pb-6 pt-1 sm:grid-cols-2 sm:px-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {group.items.map((category) => (
                       <Link
                         key={category.id}
                         href={`/category/${category.slug}`}
-                        className="group relative flex flex-col justify-between rounded-lg border border-border/80 bg-surface p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface-2 hover:shadow-sm"
+                        className="group relative flex flex-col justify-between rounded-lg border border-border bg-surface-2/60 p-4 transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1.5 hover:border-accent hover:shadow-[0_20px_40px_-18px_rgb(var(--nx-accent)/0.6)]"
                       >
                         <div>
                           {/* Header: Icon + Title count badge */}
@@ -171,22 +172,22 @@ export default function ExplorePage() {
                             <div className="flex size-7 items-center justify-center rounded-md bg-surface-2 text-fg-muted transition-colors group-hover:bg-accent/10 group-hover:text-accent">
                               {getCategoryIcon(category.slug)}
                             </div>
-                            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-3xs font-medium text-fg-subtle transition-colors group-hover:bg-accent/10 group-hover:text-accent">
+                            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-fg-muted transition-colors group-hover:bg-accent/10 group-hover:text-accent">
                               <span className="nx-tnum font-semibold">{compactNumber(category.videoCount)}</span> titles
                             </span>
                           </div>
 
                           {/* Category Title & Description */}
-                          <h3 className="mt-2.5 text-xs font-semibold text-fg transition-colors group-hover:text-accent">
+                          <h3 className="mt-3 text-sm font-semibold text-fg transition-colors group-hover:text-accent">
                             {category.name}
                           </h3>
-                          <p className="mt-0.5 line-clamp-2 text-2xs leading-snug text-fg-muted">
+                          <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-fg-muted">
                             {category.description}
                           </p>
                         </div>
 
                         {/* Bottom bar: hover indicator */}
-                        <div className="mt-2.5 flex items-center justify-end border-t border-border/50 pt-2 text-3xs uppercase tracking-wider text-fg-subtle">
+                        <div className="mt-2.5 flex items-center justify-end border-t border-border/50 pt-2 text-3xs text-fg-subtle">
                           <IconChevronRight className="size-3 text-fg-subtle/50 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-accent" />
                         </div>
                       </Link>

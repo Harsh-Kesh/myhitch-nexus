@@ -116,7 +116,7 @@ export function TipModal({ open, onClose, channelId, channelName }: TipModalProp
         </div>
 
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-fg-muted mb-2">
+          <label className="block text-xs font-semibold text-fg-muted mb-2">
             Select Amount (AUD)
           </label>
           <div className="grid grid-cols-4 gap-2">
@@ -203,7 +203,7 @@ export function TipModal({ open, onClose, channelId, channelName }: TipModalProp
             Cancel
           </Button>
           <Button variant="primary" type="submit" loading={loading}>
-            <IconHeart className="size-4 mr-1 text-red-400 fill-current" />
+            <IconHeart className="mr-1 size-4 fill-current" />
             {isPatron ? `Support $${finalAmount || 0}/mo` : `Send $${finalAmount || 0} Tip`}
           </Button>
         </div>

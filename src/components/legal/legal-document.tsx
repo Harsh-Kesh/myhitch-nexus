@@ -56,7 +56,7 @@ function blocks(body: string): React.ReactNode[] {
       flush();
       const level = heading[1].length;
       const Tag = (level === 1 ? "h1" : level === 2 ? "h2" : "h3") as "h1" | "h2" | "h3";
-      const size = level === 1 ? "text-2xl" : level === 2 ? "text-lg" : "text-base";
+      const size = level === 1 ? "nx-wide font-display text-4xl leading-tight sm:text-5xl" : level === 2 ? "font-display text-xl pt-4" : "text-base";
       out.push(<Tag key={out.length} className={`${size} mt-6 font-semibold text-fg`}>{inline(heading[2])}</Tag>);
     } else if (bullet || numbered) {
       const ordered = Boolean(numbered);
@@ -75,16 +75,16 @@ function blocks(body: string): React.ReactNode[] {
 export function LegalDocument({ doc, fallbackTitle }: { doc: ShownDocument | null; fallbackTitle: string }) {
   if (!doc) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12">
-        <h1 className="text-2xl font-semibold text-fg">{fallbackTitle}</h1>
-        <p className="mt-4 text-fg-muted">This document is being prepared and will be published here soon.</p>
+      <div className="mx-auto max-w-3xl px-4 pb-24 pt-14 sm:px-6 lg:pt-20">
+        <h1 className="nx-wide font-display text-4xl font-bold leading-tight text-fg sm:text-5xl">{fallbackTitle}</h1>
+        <p className="mt-5 text-lg text-fg-muted">This document is being prepared and will be published here soon.</p>
       </div>
     );
   }
   const date = new Date(doc.effective_from).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "Australia/Sydney" });
   return (
-    <article className="mx-auto max-w-3xl space-y-3 px-4 py-12 text-sm leading-relaxed text-fg-muted">
-      <p className="text-xs text-fg-subtle">
+    <article className="mx-auto max-w-3xl space-y-4 px-4 pb-24 pt-14 text-base leading-relaxed text-fg-muted sm:px-6 lg:pt-20">
+      <p className="text-sm text-fg-subtle">
         Version {doc.version}, in effect from {date}
       </p>
       {blocks(doc.body)}

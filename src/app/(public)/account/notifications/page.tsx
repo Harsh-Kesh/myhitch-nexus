@@ -137,7 +137,7 @@ export default function NotificationsPage() {
                     <tr className="border-b border-border bg-surface-2/60">
                       <th
                         scope="col"
-                        className="px-4 py-2.5 text-left text-2xs font-semibold uppercase tracking-wide text-fg-subtle"
+                        className="px-4 py-2.5 text-left text-2xs font-semibold text-fg-subtle"
                       >
                         Event
                       </th>
@@ -145,7 +145,7 @@ export default function NotificationsPage() {
                         <th
                           key={channel.key}
                           scope="col"
-                          className="w-24 px-3 py-2.5 text-center text-2xs font-semibold uppercase tracking-wide text-fg-subtle"
+                          className="w-24 px-3 py-2.5 text-center text-2xs font-semibold text-fg-subtle"
                         >
                           {channel.label}
                         </th>

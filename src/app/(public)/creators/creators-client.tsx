@@ -22,7 +22,7 @@ export function CreatorsClient() {
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (channels ?? []).filter((channel) => {
+    const matches = (channels ?? []).filter((channel) => {
       if (kind && channel.kind !== kind) return false;
       if (!q) return true;
       return (
@@ -31,33 +31,35 @@ export function CreatorsClient() {
         (channel.tagline?.toLowerCase().includes(q) ?? false)
       );
     });
+    // Channels with something to watch come first.
+    return matches.sort((a, b) => b.videoCount - a.videoCount);
   }, [channels, query, kind]);
 
   return (
     <div>
-      <section className="border-b border-border px-4 py-7 sm:px-6 lg:px-8">
+      <section className="px-4 pb-2 pt-8 sm:px-6 sm:pt-12 lg:px-10">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">
+            <h1 className="nx-wide font-display text-4xl font-bold leading-none text-fg sm:text-5xl lg:text-6xl">
               Creators &amp; channels
             </h1>
-            <p className="mt-1 max-w-xl text-xs text-fg-muted">
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-fg-muted">
               Browse every publisher on Nexus — independent creators, studios, businesses,
               educators and public organisations.
             </p>
           </div>
-          <span className="text-2xs font-medium text-fg-subtle">
+          <span className="shrink-0 text-sm text-fg-muted nx-tnum">
             {isLoading ? "Loading…" : `${filtered.length} of ${channels?.length ?? 0} channels`}
           </span>
         </div>
 
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="mt-7 flex flex-col gap-4 lg:flex-row lg:items-center">
           <Input
             leading={<IconSearch />}
             placeholder="Search creators, businesses, handles…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="sm:max-w-xs"
+            className="h-12 rounded-full lg:w-96"
           />
           <div className="flex flex-wrap gap-1.5">
             <KindChip active={kind === null} onClick={() => setKind(null)}>
@@ -72,11 +74,11 @@ export function CreatorsClient() {
         </div>
       </section>
 
-      <section className="px-4 py-6 sm:px-6 lg:px-8">
+      <section className="px-4 py-6 sm:px-6 lg:px-10">
         {isLoading ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="nx-stage grid grid-cols-1 gap-4 xs:grid-cols-2 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
             {Array.from({ length: 10 }, (_, i) => (
-              <Skeleton key={i} className="h-44 w-full" />
+              <Skeleton key={i} className="h-60 w-full rounded-xl" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
@@ -86,7 +88,7 @@ export function CreatorsClient() {
             description="Try a different search term or clear the filter."
           />
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="nx-stage grid grid-cols-1 gap-4 xs:grid-cols-2 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
             {filtered.map((channel) => (
               <ChannelCard key={channel.id} channel={channel} />
             ))}
@@ -112,9 +114,9 @@ function KindChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+        "inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm transition-colors",
         active
-          ? "border-accent bg-accent/10 font-medium text-accent-hover"
+          ? "border-accent bg-accent font-semibold text-accent-fg"
           : "border-border bg-surface-2 text-fg-muted hover:border-border-strong hover:text-fg",
       )}
     >

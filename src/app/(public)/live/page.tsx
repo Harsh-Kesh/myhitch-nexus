@@ -37,13 +37,13 @@ export default function LivePage() {
     tab === "live" ? live : tab === "upcoming" ? upcoming : tab === "past" ? past : events;
 
   return (
-    <div className="px-4 py-6 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 sm:py-12 lg:px-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-fg sm:text-3xl">
+          <h1 className="nx-wide font-display text-4xl font-bold leading-none text-fg sm:text-5xl lg:text-6xl">
             Live events
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-fg-muted">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-fg-muted">
             Council meetings, keynotes, sessions, premieres and open days —
             streamed live, then archived as replays.
           </p>
@@ -133,7 +133,6 @@ function FeaturedLiveCard({ event }: { event: LiveEvent }) {
             </p>
             <p className="mt-1 flex items-center gap-2 text-xs text-white/75 nx-tnum">
               <span>{compactNumber(event.viewerCount)} watching</span>
-              <span>·</span>
               <span>started {relativeTime(event.actualStart ?? event.scheduledStart)}</span>
             </p>
           </div>

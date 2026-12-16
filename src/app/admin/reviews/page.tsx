@@ -254,7 +254,7 @@ function ReviewQueue() {
           <div className="space-y-4">
             {selected.reportReasons.length > 0 ? (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                <p className="text-xs font-semibold text-fg-subtle">
                   Report reasons · {selected.reportCount} reports
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -268,7 +268,7 @@ function ReviewQueue() {
             ) : null}
 
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+              <p className="text-xs font-semibold text-fg-subtle">
                 Context
               </p>
               <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-fg-muted">

@@ -15,6 +15,7 @@ import {
   IconWorldOff,
 } from "@tabler/icons-react";
 import * as React from "react";
+import { ListenHere } from "@/components/music/track-card";
 import { Poster } from "@/components/video/poster";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -121,7 +122,8 @@ export function AudioPlayer({
         className={className}
         icon={<IconClock />}
         title="Still processing"
-        description="This upload finished successfully, but playback isn't available yet. Check back once it's finished processing."
+        description="This upload is still being prepared for this page. The music player can already play the original file."
+        action={<ListenHere video={video} />}
       />
     );
   }
@@ -193,7 +195,7 @@ export function AudioPlayer({
   return (
     <div
       data-surface="cinema"
-      className={cn("relative aspect-square w-full max-w-md overflow-hidden rounded-lg bg-black sm:aspect-video", className)}
+      className={cn("relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-black sm:aspect-[2/1]", className)}
     >
       <Poster
         src={video.thumbnailUrl}
@@ -201,9 +203,21 @@ export function AudioPlayer({
         gradient={video.posterGradient}
         seed={video.id}
         ratio="none"
-        className="absolute inset-0 size-full"
+        contentType={video.contentType}
+        className="absolute -inset-10 opacity-60 blur-3xl"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
+      <div className="absolute inset-0 bg-black/35" />
+      {/* The sleeve, with its own colours thrown on the wall behind it. */}
+      <div className="absolute inset-x-0 bottom-28 top-6 flex items-center justify-center px-6">
+        <Poster
+          src={video.thumbnailUrl}
+          gradient={video.posterGradient}
+          seed={video.id}
+          contentType={video.contentType}
+          ratio="square"
+          className="max-h-full max-w-full rounded-lg shadow-lg max-sm:w-full sm:h-full"
+        />
+      </div>
 
       <audio ref={audioRef} preload="metadata" src={video.sampleSrc} onClick={controls.toggle} />
 
@@ -258,7 +272,7 @@ export function AudioPlayer({
             className="flex w-full items-center gap-3 rounded-lg border border-white/15 bg-black/80 p-2.5 text-left backdrop-blur-sm transition-colors hover:bg-black/90"
           >
             <span className="min-w-0">
-              <span className="block text-2xs uppercase tracking-wide text-white/55">{activeCommerce.label}</span>
+              <span className="block text-2xs text-white/55">{activeCommerce.label}</span>
               <span className="block truncate text-sm font-medium text-white">{activeCommerce.productName}</span>
               <span className="block text-xs text-white/70 nx-tnum">
                 {formatCurrency(activeCommerce.price.amount, activeCommerce.price.currency)}
@@ -305,7 +319,7 @@ export function AudioPlayer({
             beginPlayback();
           }}
           aria-label="Play"
-          className="absolute inset-0 flex items-center justify-center"
+          className="absolute inset-x-0 bottom-28 top-6 flex items-center justify-center"
         >
           <span className="flex size-16 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg transition-transform hover:scale-105 sm:size-20">
             <IconPlayerPlayFilled className="size-7 translate-x-0.5 sm:size-9" />
@@ -352,7 +366,8 @@ export function AudioPlayer({
               value={state.muted ? 0 : state.volume}
               onChange={(event) => controls.setVolume(Number(event.target.value))}
               aria-label="Volume"
-              className="h-1 w-16 accent-accent"
+              className="nx-range w-20"
+              style={{ "--fill": `${(state.muted ? 0 : state.volume) * 100}%` } as React.CSSProperties}
             />
           </div>
         </div>

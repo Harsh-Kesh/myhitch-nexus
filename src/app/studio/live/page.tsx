@@ -471,7 +471,7 @@ function EventCard({
         {event.status === "live" ? (
           <div className="flex flex-wrap gap-6 rounded-lg border border-border bg-surface-2 p-4">
             <div>
-              <p className="text-2xs uppercase tracking-wide text-fg-subtle">
+              <p className="text-2xs text-fg-subtle">
                 Watching now
               </p>
               <p className="font-display text-xl font-semibold text-fg nx-tnum">
@@ -479,13 +479,13 @@ function EventCard({
               </p>
             </div>
             <div>
-              <p className="text-2xs uppercase tracking-wide text-fg-subtle">Peak</p>
+              <p className="text-2xs text-fg-subtle">Peak</p>
               <p className="font-display text-xl font-semibold text-fg nx-tnum">
                 {compactNumber(event.peakViewers)}
               </p>
             </div>
             <div>
-              <p className="text-2xs uppercase tracking-wide text-fg-subtle">Chat</p>
+              <p className="text-2xs text-fg-subtle">Chat</p>
               <p className="font-display text-xl font-semibold text-fg">
                 {event.chatEnabled ? "On" : "Off"}
               </p>
@@ -495,13 +495,13 @@ function EventCard({
 
         {/* Stream key */}
         <div className="rounded-lg border border-border p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+          <p className="text-xs font-semibold text-fg-subtle">
             Encoder settings
           </p>
           <div className="mt-3 space-y-2.5">
             <KeyRow label="Ingest URL" value={event.ingestUrl} />
             <div>
-              <p className="mb-1 text-2xs uppercase tracking-wide text-fg-subtle">
+              <p className="mb-1 text-2xs text-fg-subtle">
                 Stream key
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -550,7 +550,7 @@ function KeyRow({ label, value }: { label: string; value: string }) {
   const { toast } = useToast();
   return (
     <div>
-      <p className="mb-1 text-2xs uppercase tracking-wide text-fg-subtle">{label}</p>
+      <p className="mb-1 text-2xs text-fg-subtle">{label}</p>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-fg-muted">
           {value}

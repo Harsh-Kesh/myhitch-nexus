@@ -14,7 +14,7 @@ export function ChannelCard({ channel, className }: { channel: Channel; classNam
     <article className={cn("group", className)}>
       <Link
         href={`/channel/${channel.id}`}
-        className="block overflow-hidden rounded-lg border border-border bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-sm"
+        className="block overflow-hidden rounded-xl border border-border bg-surface transition-[transform,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-2 hover:border-accent hover:shadow-[0_28px_50px_-22px_rgb(var(--nx-accent)/0.65)]"
       >
         <Poster
           src={channel.bannerUrl}
@@ -22,28 +22,30 @@ export function ChannelCard({ channel, className }: { channel: Channel; classNam
           gradient={channel.bannerGradient}
           seed={`${channel.id}-banner`}
           ratio="none"
-          className="h-16 w-full"
+          contentType="creator"
+          imgClassName="group-hover:scale-110"
+          className="h-28 w-full"
         />
-        <div className="px-3 pb-3">
+        <div className="px-4 pb-4">
           <Avatar
             name={channel.name}
             gradient={channel.avatarGradient}
             src={channel.avatarUrl}
             verified={channel.verified}
             size="lg"
-            className="-mt-6 ring-4 ring-surface"
+            className="-mt-6 ring-4 ring-surface transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-110"
           />
-          <h3 className="nx-clamp-1 mt-2 text-sm font-semibold text-fg transition-colors group-hover:text-accent">
+          <h3 className="nx-clamp-1 mt-2.5 text-base font-semibold text-fg transition-colors group-hover:text-accent">
             {channel.name}
           </h3>
-          <p className="nx-clamp-2 mt-0.5 text-xs leading-snug text-fg-muted">
+          <p className="nx-clamp-2 mt-0.5 min-h-[2.5em] text-sm leading-snug text-fg-muted">
             {channel.tagline}
           </p>
           <div className="mt-2.5 flex items-center justify-between border-t border-border/50 pt-2">
             <Badge tone="outline" size="sm">
               {CHANNEL_KIND_LABELS[channel.kind]}
             </Badge>
-            <div className="flex items-center gap-2.5 text-3xs text-fg-subtle">
+            <div className="flex items-center gap-2.5 text-xs text-fg-subtle">
               <span className="inline-flex items-center gap-1 nx-tnum">
                 <IconUsers className="size-3" />
                 {compactNumber(channel.followers)}

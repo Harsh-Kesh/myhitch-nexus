@@ -33,6 +33,8 @@ export function NetworkStatus({ children }: { children: React.ReactNode }) {
     // Read the real value only after mount: the server render has no
     // navigator, and assuming "offline" would flash the error screen.
     setOnline(navigator.onLine);
+    // The connection can drop while the page is still starting up; that counts too.
+    wasOffline.current = !navigator.onLine;
 
     const handleOnline = () => {
       setOnline(true);

@@ -8,7 +8,7 @@ export default function MusicPage() {
       title="Music & audio"
       description="Tracks, EPs, albums and live performances from independent and signed artists. Free with ads, or included with a Nexus plan."
       lockedContentTypes={["music"]}
-      layout="poster"
+      layout="album"
     />
   );
 }

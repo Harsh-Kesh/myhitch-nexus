@@ -80,7 +80,7 @@ export function EmbedPlayerClient({ video, theme }: EmbedPlayerProps) {
       ref={containerRef}
       onMouseMove={handleMouseMove}
       className={`relative size-full overflow-hidden select-none ${
-        theme === "light" ? "bg-white text-slate-900" : "bg-black text-white"
+        theme === "light" ? "bg-white text-[#07133D]" : "bg-black text-white"
       }`}
     >
       <video

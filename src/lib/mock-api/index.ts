@@ -1134,6 +1134,24 @@ export async function getVideoDownloadUrl(videoId: string): Promise<string> {
   return data.url;
 }
 
+/** Where an audio title's sound comes from. A real upload is streamed through a signed,
+ * access-checked link; everything else carries its own sample file. Null means there is
+ * nothing to play. */
+export async function getAudioSource(video: Video): Promise<string | null> {
+  if (looksLikeRealId(video.id) && video.kind === "audio") {
+    const profileId = looksLikeRealId(store.user.activeProfileId ?? "") ? store.user.activeProfileId : undefined;
+    const query = profileId ? `?profileId=${encodeURIComponent(profileId)}` : "";
+    const res = await fetch(`/api/videos/${video.id}/audio/${query}`);
+    if (res.status === 409) return null;
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? "Couldn't load this track. Try again.");
+    }
+    return ((await res.json()) as { url: string }).url;
+  }
+  return video.sampleSrc || null;
+}
+
 export async function reportVideo(videoId: string, reason: string, details?: string): Promise<void> {
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/videos/${videoId}/report/`, {

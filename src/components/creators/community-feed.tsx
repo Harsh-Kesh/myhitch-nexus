@@ -312,11 +312,11 @@ export function CommunityFeed({
                   <button
                     onClick={() => handleToggleLike(post.id)}
                     className={`flex items-center gap-1.5 transition ${
-                      post.viewerHasLiked ? "text-red-500 font-semibold" : "hover:text-fg"
+                      post.viewerHasLiked ? "font-semibold text-accent" : "hover:text-fg"
                     }`}
                   >
                     {post.viewerHasLiked ? (
-                      <IconHeartFilled className="size-4 text-red-500" />
+                      <IconHeartFilled className="size-4 text-accent" />
                     ) : (
                       <IconHeart className="size-4" />
                     )}

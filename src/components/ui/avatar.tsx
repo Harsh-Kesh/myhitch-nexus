@@ -23,6 +23,10 @@ export interface AvatarProps {
   className?: string;
 }
 
+/** Every avatar colour, pulled into the brand's navy-to-blue range. */
+export const avatarBackground = (gradient: readonly string[]) =>
+  `linear-gradient(150deg, color-mix(in srgb, ${gradient[0]} 40%, #0b2a52), #07133d)`;
+
 /**
  * Renders avatar image if available, falling back to a deterministic gradient + initials.
  */
@@ -35,8 +39,13 @@ export function Avatar({
   square,
   className,
 }: AvatarProps) {
+  // A caller that sizes the frame itself wants the picture to fill it.
+  const fills = className?.includes("size-full");
+  const shape = fills ? "size-full rounded-[inherit]" : cn(SIZES[size], square ? "rounded" : "rounded-full");
   const [imageError, setImageError] = React.useState(false);
-  const hasValidImage = Boolean(src) && !imageError;
+  // The generated initials in /images/avatars are drawn below instead, in brand tones.
+  const hasValidImage =
+    Boolean(src) && !/^\/images\/avatars\/[^/]+\.svg$/.test(src!) && !imageError;
 
   return (
     // The wrapper itself needs the same border-radius as the avatar it holds —
@@ -54,8 +63,8 @@ export function Avatar({
           onError={() => setImageError(true)}
           className={cn(
             "object-cover ring-1 ring-inset ring-white/10",
-            SIZES[size],
-            square ? "rounded" : "rounded-full",
+            fills && "text-3xl",
+            shape,
           )}
         />
       ) : (
@@ -63,11 +72,11 @@ export function Avatar({
           aria-hidden
           className={cn(
             "inline-flex items-center justify-center font-semibold text-white/95 ring-1 ring-inset ring-white/10",
-            SIZES[size],
-            square ? "rounded" : "rounded-full",
+            fills && "text-3xl",
+            shape,
           )}
           style={{
-            backgroundImage: `linear-gradient(140deg, ${gradient[0]}, ${gradient[1]})`,
+            backgroundImage: avatarBackground(gradient),
           }}
         >
           {initials(name)}
@@ -78,7 +87,7 @@ export function Avatar({
         <IconCircleCheckFilled
           aria-label="Verified"
           className={cn(
-            "absolute -bottom-0.5 -right-0.5 text-info drop-shadow",
+            "absolute -bottom-0.5 -right-0.5 text-accent drop-shadow",
             size === "xs" || size === "sm" ? "size-3" : "size-4",
           )}
         />

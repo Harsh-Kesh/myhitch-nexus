@@ -42,7 +42,8 @@ export function WorkspaceShell({
   activeChannelId?: string;
   onSelectChannel?: (channelId: string) => void;
 }) {
-  const pathname = usePathname();
+  // Paths end in a slash (`trailingSlash`); the links in the menu do not.
+  const pathname = usePathname().replace(/(.)\/$/, "$1");
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const logout = useLogout();
@@ -57,7 +58,7 @@ export function WorkspaceShell({
     <div className="flex h-full flex-col">
       <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-4">
         <Link href="/" className="flex items-center gap-2" aria-label="MYHitch Nexus home">
-          <NexusMark className="h-10 w-auto" />
+          <NexusMark className="h-12 w-auto" />
         </Link>
         <div className="min-w-0 flex-1">
           <Link href={workspace.href} className="block">
@@ -85,10 +86,13 @@ export function WorkspaceShell({
       </div>
 
       <nav aria-label={workspace.title} className="nx-scrollbar flex-1 overflow-y-auto p-2.5">
-        {groups.map((group, index) => (
+        {groups
+          // A plan or role can hide every link in a group; its title goes with them.
+          .filter((group) => group.items.length > 0)
+          .map((group, index) => (
           <div key={group.title ?? index} className={cn(index > 0 && "mt-5")}>
             {group.title ? (
-              <p className="px-2.5 pb-1.5 text-2xs font-semibold uppercase tracking-wide text-fg-subtle">
+              <p className="px-2.5 pb-1.5 text-2xs font-semibold text-fg-subtle">
                 {group.title}
               </p>
             ) : null}
@@ -148,7 +152,7 @@ export function WorkspaceShell({
   return (
     <div className="flex min-h-dvh">
       <aside className="hidden w-rail shrink-0 border-r border-border bg-surface lg:block">
-        <div className="sticky top-0 h-dvh">{rail}</div>
+        <div className="sticky top-0 h-[calc(100dvh-var(--nx-dock-h))]">{rail}</div>
       </aside>
 
       {open ? (
@@ -223,7 +227,7 @@ export function PageHeader({
         {breadcrumb ? <div className="mb-2">{breadcrumb}</div> : null}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">
+            <h1 className="font-display text-2xl font-bold text-fg sm:text-3xl">
               {title}
             </h1>
             {description ? (

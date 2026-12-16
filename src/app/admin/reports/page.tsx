@@ -186,7 +186,7 @@ export default function AdminCasesPage() {
                   <p className="text-sm text-fg-muted">{item.infringementDescription}</p>
                   {item.counterNoticeStatement ? (
                     <div className="rounded border border-border bg-surface-2 p-3">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                      <p className="text-xs font-semibold text-fg-subtle">
                         Counter-notice
                       </p>
                       <p className="mt-1 text-sm text-fg-muted">{item.counterNoticeStatement}</p>

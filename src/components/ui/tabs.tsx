@@ -54,9 +54,9 @@ export function Tabs({
               "relative inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium transition-colors [&_svg]:size-4",
               variant === "underline"
                 ? cn(
-                    "px-3 pb-2.5 pt-2",
+                    "px-3.5 pb-3 pt-2",
                     active
-                      ? "text-fg after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent"
+                      ? "text-fg after:absolute after:inset-x-2 after:-bottom-px after:h-[3px] after:rounded-full after:bg-accent"
                       : "text-fg-muted hover:text-fg",
                   )
                 : cn(
@@ -112,9 +112,9 @@ export function NavTabs({
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative inline-flex items-center gap-2 whitespace-nowrap px-3 pb-2.5 pt-2 text-sm font-medium transition-colors [&_svg]:size-4",
+              "relative inline-flex items-center gap-2 whitespace-nowrap px-3.5 pb-3 pt-2 text-sm font-medium transition-colors [&_svg]:size-4",
               active
-                ? "text-fg after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent"
+                ? "text-fg after:absolute after:inset-x-2 after:-bottom-px after:h-[3px] after:rounded-full after:bg-accent"
                 : "text-fg-muted hover:text-fg",
             )}
           >

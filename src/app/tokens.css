@@ -4,198 +4,168 @@
    Values are stored as space-separated RGB channels so Tailwind can apply
    opacity modifiers:  rgb(var(--nx-bg) / <alpha-value>)  ->  bg-bg/60
 
-   Light is the default theme, applied via :root and [data-theme="light"].
-   Dark is available via [data-theme="dark"] from the header toggle,
-   and viewing surfaces — player, video pages, live — stay dark regardless via
-   [data-surface="cinema"], since that's where the product spends most of its
-   screen time.
+   Brand palette (fixed):
+     Navy  #07133D    Cyan  #22A9D2    Black  #050608    White  #FFFFFF
 
-   Hue budget
-   ----------
-   The accent is azure blue and owns every primary action. To stop the rest of
-   the palette competing with it, the informational hues sit in cyan (greener
-   than the accent) and the scheduled state uses cyan rather than the sky blue
-   it would naturally take. Broadcast red is reserved exclusively for live.
+   Dark is the default theme. Light is available from the header toggle via
+   [data-theme="light"]; viewing surfaces — hero, players, live — stay dark in
+   both through [data-surface="cinema"].
+
+   Cyan owns every primary action and every active state. The status hues below
+   exist only to tell states apart in badges and tables, and broadcast red is
+   reserved for live.
+
+   Every text token clears WCAG 2.2 AA (4.5:1) on the lightest surface it sits
+   on; e2e/accessibility.spec.ts checks it.
    ========================================================================= */
 
 :root,
-[data-theme="light"] {
-  color-scheme: light;
+[data-theme="dark"],
+[data-surface="cinema"] {
+  color-scheme: dark;
 
-  /* --- Surfaces: crisp light theme default --- */
-  --nx-bg: 248 249 251;
-  --nx-surface: 255 255 255;
-  --nx-surface-2: 246 247 250;
-  --nx-surface-3: 237 240 245;
-  --nx-overlay: 24 27 34;
+  /* --- Surfaces: the brand navy, deepened for the ground --- */
+  --nx-bg: 5 12 40;
+  --nx-surface: 9 21 62;
+  --nx-surface-2: 14 30 78;
+  --nx-surface-3: 23 42 98;
+  --nx-overlay: 2 5 18;
 
-  --nx-border: 225 229 237;
-  --nx-border-strong: 200 207 219;
+  --nx-border: 28 47 98;
+  --nx-border-strong: 54 76 138;
 
   /* --- Foreground ramp --- */
-  --nx-fg: 18 21 27;
-  --nx-fg-muted: 91 100 115;
-  /* WCAG 2.2 AA: darkened from 130 139 154 (3.44:1 against white, fails 4.5:1) to
-     4.85:1 — found by the real axe-core scan in e2e/accessibility.spec.ts, not a
-     stylistic choice. */
-  --nx-fg-subtle: 107 114 126;
-  --nx-fg-inverse: 255 255 255;
+  --nx-fg: 255 255 255;
+  --nx-fg-muted: 184 196 224;
+  --nx-fg-subtle: 152 167 204;
+  --nx-fg-inverse: 5 6 8;
 
-  /* --- Brand accent: Light mode accent carrying white text (5.8:1) --- */
-  --nx-accent: 22 104 216;
-  --nx-accent-hover: 18 89 190;
-  --nx-accent-press: 14 74 158;
-  --nx-accent-fg: 255 255 255;
-  --nx-accent-soft: 227 239 255;
+  /* --- Brand accent: cyan carries black text (7:1) --- */
+  --nx-accent: 34 169 210;
+  --nx-accent-hover: 84 195 229;
+  --nx-accent-press: 25 143 180;
+  --nx-accent-fg: 5 6 8;
+  --nx-accent-soft: 7 36 60;
 
-  /* --- Live: broadcast red --- */
-  /* WCAG 2.2 AA: darkened from 214 33 55 (4.24:1 against live-soft, fails 4.5:1)
-     to 5.48:1. */
-  --nx-live: 182 28 47;
-  --nx-live-soft: 255 228 232;
+  /* --- Live --- */
+  --nx-live: 255 92 112;
+  --nx-live-soft: 48 13 28;
 
   /* --- Content status palette --- */
-  /* WCAG 2.2 AA: every one of these pairs its own color as both `text-status-*`
-     and, at 15% opacity, its badge background (StatusBadge/Badge) — six of the
-     nine failed 4.5:1 against that self-tinted background (as low as 3.23:1),
-     found by the real axe-core scan. Darkened each to clear it with a margin
-     (~4.6+); restricted and unlisted already passed and are unchanged. */
-  --nx-status-draft: 94 103 120;
-  --nx-status-pending: 139 93 9;
-  --nx-status-published: 15 117 66;
-  --nx-status-scheduled: 10 112 121;
-  --nx-status-restricted: 109 74 195;
-  --nx-status-rejected: 191 40 65;
-  --nx-status-archived: 96 103 116;
-  --nx-status-private: 92 104 122;
-  --nx-status-unlisted: 82 97 118;
+  --nx-status-draft: 150 162 190;
+  --nx-status-pending: 235 176 88;
+  --nx-status-published: 74 205 150;
+  --nx-status-scheduled: 108 196 240;
+  --nx-status-restricted: 172 152 250;
+  --nx-status-rejected: 250 116 138;
+  --nx-status-archived: 148 158 184;
+  --nx-status-private: 156 170 200;
+  --nx-status-unlisted: 142 160 196;
 
   /* --- Semantic feedback --- */
-  /* Aliases of the status colors above (success=published, warning=pending,
-     danger=rejected, info=scheduled) — same WCAG fix, same values. */
-  --nx-success: 15 117 66;
-  --nx-warning: 139 93 9;
-  --nx-danger: 191 40 65;
-  --nx-info: 10 112 121;
+  --nx-success: 74 205 150;
+  --nx-warning: 235 176 88;
+  --nx-danger: 250 116 138;
+  --nx-info: 108 196 240;
 
   /* --- Charts --- */
-  --nx-chart-1: 22 104 216;
-  --nx-chart-2: 18 138 78;
-  --nx-chart-3: 109 74 195;
-  --nx-chart-4: 176 118 12;
-  --nx-chart-5: 12 132 142;
-  --nx-chart-6: 196 62 132;
+  --nx-chart-1: 34 169 210;
+  --nx-chart-2: 66 112 240;
+  --nx-chart-3: 74 205 150;
+  --nx-chart-4: 235 176 88;
+  --nx-chart-5: 152 214 240;
+  --nx-chart-6: 140 158 196;
 
   /* --- Elevation --- */
-  --nx-shadow-sm: 0 1px 2px 0 rgb(16 20 28 / 0.06);
-  --nx-shadow-md: 0 4px 16px -2px rgb(16 20 28 / 0.1);
-  --nx-shadow-lg: 0 16px 48px -12px rgb(16 20 28 / 0.18);
+  --nx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --nx-shadow-md: 0 8px 24px -6px rgb(0 0 0 / 0.6);
+  --nx-shadow-lg: 0 24px 64px -16px rgb(0 0 0 / 0.8);
 
+  /* Page ground: brand navy with cyan light falling across it. */
+  --nx-ground:
+    radial-gradient(56rem 34rem at 88% 4rem, rgb(34 169 210 / 0.13), transparent 70%),
+    radial-gradient(64rem 44rem at 4% 62rem, rgb(34 169 210 / 0.08), transparent 70%),
+    linear-gradient(180deg, rgb(7 19 61) 0, transparent 70rem);
+}
+
+:root {
   /* --- Radii --- */
-  --nx-radius-sm: 0.375rem;
-  --nx-radius: 0.625rem;
-  --nx-radius-lg: 1rem;
+  --nx-radius-sm: 0.5rem;
+  --nx-radius: 0.75rem;
+  --nx-radius-lg: 1.25rem;
+  --nx-radius-xl: 2rem;
+  --nx-radius-2xl: 3rem;
   --nx-radius-full: 9999px;
 
   /* --- Layout --- */
-  --nx-header-h: 60px;
-  --nx-rail-w: 248px;
+  --nx-header-h: 76px;
+  --nx-rail-w: 256px;
+  /* Set by the mini-player while it is on screen, so nothing sits beneath it. */
+  --nx-dock-h: 0px;
 
-  /* --- Typography --- */
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui,
+  /* --- Typography ---
+     One family, self-hosted (fonts/OFL.txt) so builds never call Google. Its
+     width axis does the work a second typeface would: wide for titles, normal
+     for reading, condensed to fitted poster lettering. */
+  --font-sans: "Archivo Nexus", "Segoe UI Variable Text", "Segoe UI", system-ui,
     -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Inter Display", "Inter", "Segoe UI Variable Display",
-    "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", "JetBrains Mono",
     Consolas, "Liberation Mono", monospace;
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
+[data-theme="light"] {
+  color-scheme: light;
 
-  /* --- Surfaces: near-black with cool blue cast --- */
-  --nx-bg: 10 11 14;
-  --nx-surface: 16 18 23;
-  --nx-surface-2: 23 26 33;
-  --nx-surface-3: 31 35 44;
-  --nx-overlay: 6 7 10;
+  --nx-bg: 247 249 252;
+  --nx-surface: 255 255 255;
+  --nx-surface-2: 240 244 250;
+  --nx-surface-3: 227 234 244;
+  --nx-overlay: 7 19 61;
 
-  --nx-border: 38 43 54;
-  --nx-border-strong: 54 61 75;
+  --nx-border: 218 226 238;
+  --nx-border-strong: 184 197 218;
 
-  /* --- Foreground ramp --- */
-  --nx-fg: 242 244 248;
-  --nx-fg-muted: 154 163 178;
-  /* WCAG 2.2 AA: lightened from 107 116 130 (as low as 3.33:1 against surface-3,
-     fails 4.5:1) to 5.32:1 against the lightest surface this token sits on. */
-  --nx-fg-subtle: 139 151 169;
-  --nx-fg-inverse: 12 14 18;
+  --nx-fg: 7 19 61;
+  --nx-fg-muted: 66 80 116;
+  --nx-fg-subtle: 84 98 132;
+  --nx-fg-inverse: 255 255 255;
 
-  /* --- Brand accent: Signal azure --- */
-  --nx-accent: 77 163 255;
-  --nx-accent-hover: 109 180 255;
-  --nx-accent-press: 59 140 224;
-  --nx-accent-fg: 6 18 31;
-  --nx-accent-soft: 16 40 63;
+  /* Brand cyan is too pale for text on white, so light mode deepens it. */
+  --nx-accent: 8 104 136;
+  --nx-accent-hover: 6 86 114;
+  --nx-accent-press: 5 70 94;
+  --nx-accent-fg: 255 255 255;
+  --nx-accent-soft: 220 242 250;
 
-  /* --- Live --- */
-  /* WCAG 2.2 AA: was 240 51 74 on 61 17 24 (4.09:1, fails 4.5:1) — now 5.28:1. */
-  --nx-live: 255 64 93;
-  --nx-live-soft: 43 12 17;
+  --nx-live: 182 28 47;
+  --nx-live-soft: 255 228 232;
 
-  /* --- Content status palette --- */
-  /* WCAG 2.2 AA: archived and unlisted failed against their own 15%-tinted badge
-     background (3.36:1 / 3.39:1); the rest already passed. */
-  --nx-status-draft: 138 148 166;
-  --nx-status-pending: 232 163 61;
-  --nx-status-published: 53 199 123;
-  --nx-status-scheduled: 34 201 214;
-  --nx-status-restricted: 167 128 245;
-  --nx-status-rejected: 242 85 116;
-  --nx-status-archived: 133 141 159;
-  --nx-status-private: 148 163 184;
-  --nx-status-unlisted: 122 142 170;
+  --nx-status-draft: 84 94 114;
+  --nx-status-pending: 130 84 6;
+  --nx-status-published: 12 108 62;
+  --nx-status-scheduled: 8 100 130;
+  --nx-status-restricted: 98 66 182;
+  --nx-status-rejected: 180 34 60;
+  --nx-status-archived: 86 94 110;
+  --nx-status-private: 80 92 114;
+  --nx-status-unlisted: 74 90 114;
 
-  /* --- Semantic feedback --- */
-  --nx-success: 53 199 123;
-  --nx-warning: 232 163 61;
-  --nx-danger: 242 85 116;
-  --nx-info: 34 201 214;
+  --nx-success: 12 108 62;
+  --nx-warning: 130 84 6;
+  --nx-danger: 180 34 60;
+  --nx-info: 8 100 130;
 
-  /* --- Charts --- */
-  --nx-chart-1: 77 163 255;
-  --nx-chart-2: 53 199 123;
-  --nx-chart-3: 167 128 245;
-  --nx-chart-4: 232 163 61;
-  --nx-chart-5: 34 201 214;
-  --nx-chart-6: 242 112 156;
+  --nx-chart-1: 14 128 166;
+  --nx-chart-2: 30 58 160;
+  --nx-chart-3: 18 138 88;
+  --nx-chart-4: 176 118 12;
+  --nx-chart-5: 60 160 200;
+  --nx-chart-6: 84 104 148;
 
-  /* --- Elevation --- */
-  --nx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-  --nx-shadow-md: 0 4px 16px -2px rgb(0 0 0 / 0.5);
-  --nx-shadow-lg: 0 16px 48px -12px rgb(0 0 0 / 0.65);
-}
+  --nx-shadow-sm: 0 1px 2px 0 rgb(7 19 61 / 0.07);
+  --nx-shadow-md: 0 8px 24px -8px rgb(7 19 61 / 0.16);
+  --nx-shadow-lg: 0 24px 64px -20px rgb(7 19 61 / 0.28);
 
-/* Viewing surfaces stay dark even when the rest of the app is in light mode.
-   A film page in a white chrome is a worse experience than a consistent one. */
-[data-surface="cinema"] {
-  color-scheme: dark;
-
-  --nx-bg: 8 9 11;
-  --nx-surface: 16 18 23;
-  --nx-surface-2: 23 26 33;
-  --nx-surface-3: 31 35 44;
-  --nx-border: 38 43 54;
-  --nx-border-strong: 54 61 75;
-  --nx-fg: 242 244 248;
-  --nx-fg-muted: 154 163 178;
-  /* WCAG 2.2 AA — same fix as [data-theme="dark"] above. */
-  --nx-fg-subtle: 139 151 169;
-  --nx-accent: 77 163 255;
-  --nx-accent-hover: 109 180 255;
-  --nx-accent-fg: 6 18 31;
-  --nx-accent-soft: 16 40 63;
-  /* WCAG 2.2 AA — same fix as [data-theme="dark"] above. */
-  --nx-live: 255 64 93;
-  --nx-live-soft: 43 12 17;
+  --nx-ground: linear-gradient(180deg, rgb(34 169 210 / 0.1) 0, transparent 30rem);
 }

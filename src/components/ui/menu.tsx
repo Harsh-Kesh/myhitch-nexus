@@ -131,7 +131,7 @@ export function Menu({
               }}
               style={position}
               className={cn(
-                "fixed z-40 min-w-52 rounded-lg border border-border bg-surface-2 p-1 shadow-lg",
+                "nx-glass fixed z-[60] max-h-[calc(100dvh-6rem)] min-w-56 overflow-y-auto rounded-lg border border-border-strong/60 p-1.5 shadow-lg",
                 side === "bottom" ? "animate-slide-down" : "animate-slide-up",
                 panelClassName,
               )}
@@ -167,7 +167,7 @@ export function MenuItem({
   className?: string;
 }) {
   const classes = cn(
-    "flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm transition-colors [&_svg]:size-4",
+    "flex w-full items-center gap-3 rounded px-3 py-2.5 text-left text-sm transition-colors [&_svg]:size-4",
     danger ? "text-danger hover:bg-danger/10" : "text-fg-muted hover:bg-surface-3 hover:text-fg",
     active && "bg-surface-3 text-fg",
     disabled && "pointer-events-none opacity-45",
@@ -199,7 +199,7 @@ export function MenuItem({
 
 export function MenuLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-2.5 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-fg-subtle">
+    <p className="px-3 pb-1 pt-2 text-xs font-semibold text-fg-subtle">
       {children}
     </p>
   );

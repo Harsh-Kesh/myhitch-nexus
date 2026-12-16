@@ -83,26 +83,11 @@ test.describe("Navigation", () => {
 });
 
 test.describe("First-load experience", () => {
-  test("the splash is in the prerendered HTML so it paints before JS", async ({
-    request,
-  }) => {
-    const response = await request.get("/");
-    const html = await response.text();
-
-    // Server-rendered, not injected after hydration — otherwise there would be
-    // a blank screen while the bundle downloads.
-    expect(html).toContain("Preparing your catalogue");
-    expect(html).toContain("animate-node-pulse");
-  });
-
-  test("the splash clears itself and does not trap clicks", async ({ page }) => {
+  test("the page opens straight away, with no loading screen over it", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByText("Preparing your catalogue")).toHaveCount(0);
 
-    await expect(page.getByText("Preparing your catalogue")).toBeHidden({
-      timeout: 10_000,
-    });
-
-    // Proves nothing invisible is still covering the page.
+    // Proves nothing is covering the page.
     await (await siteNav(page)).getByRole("link", { name: "Live" }).click();
     await expect(
       page.getByRole("heading", { name: "Live events", level: 1 }),
@@ -116,10 +101,6 @@ test.describe("Failure states", () => {
     context,
   }) => {
     await page.goto("/");
-    await expect(page.getByText("Preparing your catalogue")).toBeHidden({
-      timeout: 10_000,
-    });
-
     await context.setOffline(true);
     await expect(
       page.getByRole("heading", { name: "You are offline", level: 1 }),

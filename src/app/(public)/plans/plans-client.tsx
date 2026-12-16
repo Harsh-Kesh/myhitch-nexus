@@ -112,9 +112,9 @@ const PLANS: PlanDef[] = [
 const TONE_CLASSES: Record<PlanDef["tone"], string> = {
   neutral: "border-border",
   accent: "border-accent ring-1 ring-accent/30",
-  purple: "border-[#8b5cf6]",
-  green: "border-success",
-  orange: "border-warning",
+  purple: "border-accent/45",
+  green: "border-accent/45",
+  orange: "border-accent/45",
   dark: "border-fg/30",
 };
 
@@ -253,12 +253,12 @@ export function PlansClient() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-2xl text-center">
-        <h1 className="font-display text-3xl font-semibold text-fg sm:text-4xl">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-10">
+      <div className="mx-auto max-w-4xl text-center">
+        <h1 className="nx-wide font-display text-4xl font-bold leading-[1.02] text-fg sm:text-6xl">
           One Platform. Endless Possibilities.
         </h1>
-        <p className="mt-2 text-fg-muted">Choose the plan that&apos;s right for you.</p>
+        <p className="mt-4 text-lg text-fg-muted">Choose the plan that&apos;s right for you.</p>
       </div>
 
       <div className="mt-6 flex flex-col items-center gap-4">
@@ -450,7 +450,10 @@ export function PlansClient() {
           }
 
           return (
-            <Card key={plan.id} className={`flex flex-col ${TONE_CLASSES[plan.tone]}`}>
+            <Card
+              key={plan.id}
+              className={`flex flex-col !rounded-xl transition-[transform,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-2 hover:border-accent hover:shadow-[0_36px_60px_-28px_rgb(var(--nx-accent)/0.6)] ${TONE_CLASSES[plan.tone]}`}
+            >
               <CardBody className="flex flex-1 flex-col">
                 <div className="flex items-center justify-between">
                   <span className="flex size-10 items-center justify-center rounded-full bg-surface-2 text-accent [&_svg]:size-5">

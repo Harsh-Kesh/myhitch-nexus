@@ -2,8 +2,9 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as React from "react";
-import { BootSplash } from "@/components/layout/boot-splash";
 import { NetworkStatus } from "@/components/layout/network-status";
+import { MusicDock } from "@/components/music/music-dock";
+import { MusicProvider } from "@/components/music/music-player";
 import { ToastProvider } from "@/components/ui/toast";
 
 type Theme = "dark" | "light";
@@ -14,8 +15,12 @@ interface ThemeContextValue {
   toggleTheme: () => void;
 }
 
+// v3: dark became the default. The earlier key stored "light" for every visitor
+// on their first page view, so it says nothing about what they chose.
+const THEME_KEY = "nexus-theme-v3";
+
 const ThemeContext = React.createContext<ThemeContextValue>({
-  theme: "light",
+  theme: "dark",
   setTheme: () => {},
   toggleTheme: () => {},
 });
@@ -23,21 +28,21 @@ const ThemeContext = React.createContext<ThemeContextValue>({
 export const useTheme = () => React.useContext(ThemeContext);
 
 function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = React.useState<Theme>("light");
+  const [theme, setThemeState] = React.useState<Theme>("dark");
 
   React.useEffect(() => {
-    const stored = window.localStorage.getItem("nexus-theme-v2") as Theme | null;
+    const stored = window.localStorage.getItem(THEME_KEY) as Theme | null;
     if (stored === "light" || stored === "dark") {
       setThemeState(stored);
     } else {
-      setThemeState("light");
-      document.documentElement.dataset.theme = "light";
+      setThemeState("dark");
+      document.documentElement.dataset.theme = "dark";
     }
   }, []);
 
   React.useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem("nexus-theme-v2", theme);
+    window.localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
   const value = React.useMemo<ThemeContextValue>(
@@ -78,8 +83,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <UploadProvider>
             {/* NetworkStatus sits inside the query provider so a reconnect can
                 refetch, and outside the page so it can replace it when offline. */}
-            <NetworkStatus>{children}</NetworkStatus>
-            <BootSplash />
+            <MusicProvider>
+              <NetworkStatus>{children}</NetworkStatus>
+              {/* Above every route, so moving around the site never stops the music. */}
+              <MusicDock />
+            </MusicProvider>
           </UploadProvider>
         </ToastProvider>
       </ThemeProvider>

@@ -20,6 +20,7 @@ import {
   usePublishDraft,
 } from "@/lib/mock-api/hooks";
 import type { Video } from "@/lib/mock-api/types";
+import { artworkStyle } from "@/lib/artwork";
 import { compactNumber, formatDate, formatDuration, formatPercent } from "@/lib/utils";
 
 export default function BusinessVideosPage() {
@@ -45,9 +46,7 @@ export default function BusinessVideosPage() {
           <span
             aria-hidden
             className="relative h-10 w-[4.5rem] shrink-0 rounded"
-            style={{
-              backgroundImage: `linear-gradient(140deg, ${row.posterGradient[0]}, ${row.posterGradient[1]})`,
-            }}
+            style={artworkStyle(row)}
           >
             <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] text-white nx-tnum">
               {formatDuration(row.durationSeconds)}

@@ -63,7 +63,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:items-end"
+        className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--nx-dock-h)+0.75rem)] z-[80] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-4 sm:bottom-[calc(var(--nx-dock-h)+1rem)] sm:items-end"
       >
         {toasts.map((item) => {
           const config = TONE_CONFIG[item.tone];
