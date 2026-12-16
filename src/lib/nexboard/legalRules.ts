@@ -313,3 +313,103 @@ export function parseDecision(b: unknown): { decision: Decision } | { error: str
     },
   };
 }
+
+// --- Notices of a changed document (legal_document_v1 noticeDays, summaryOfChanges) ----
+
+const DAY = 86_400_000;
+export const NOTICE_BATCH = 200; // emails a run; the rest go on the next run
+export const NOTICE_MAX_ATTEMPTS = 5;
+
+/** Whether [v] needs a notice now: Nexus shows it, noticeDays > 0, it says what changed,
+ * and it has not taken effect yet (after that a notice is no longer a notice). */
+export const noticeDue = (v: VersionRow, now = Date.now()) =>
+  v.notice_days > 0 && Boolean(v.summary_of_changes) && Boolean(pagePath(v)) && Date.parse(v.effective_from) > now;
+
+/** True when the notice goes out later than noticeDays before effectiveFrom. */
+export const noticeLate = (v: VersionRow, now = Date.now()) => now > Date.parse(v.effective_from) - v.notice_days * DAY;
+
+export type NoticeAccount = { id: string; email: string; status: string; created_at: string; publisher: boolean };
+export type Recipient = { accountId: string; email: string };
+
+/** Who to notify of [v]: accounts made before it arrived, not closed, not noticed of it yet,
+ * one per address; for a publisher's agreement, only accounts that publish. */
+export function noticeRecipients(accounts: NoticeAccount[], noticed: string[], v: VersionRow): Recipient[] {
+  const seen = new Set(noticed.map((e) => e.toLowerCase()));
+  const out: Recipient[] = [];
+  for (const a of accounts) {
+    const email = a.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+$/.test(email) || seen.has(email) || a.status === "closed") continue;
+    if (!(Date.parse(a.created_at) < Date.parse(v.received_at))) continue;
+    if (PUBLISHER_TYPES.includes(v.type) && !a.publisher) continue;
+    seen.add(email);
+    out.push({ accountId: a.id, email });
+  }
+  return out;
+}
+
+const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", day: "numeric", month: "long", year: "numeric" });
+const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+export type NoticeMail = { subject: string; text: string; html: string };
+
+/** The notice email for [v]; [url] is the page that shows it. */
+export function noticeEmail(v: VersionRow, url: string | null): NoticeMail {
+  const when = SYDNEY_DATE.format(new Date(v.effective_from));
+  const subject = `Changes to our ${v.title}`;
+  const summary = v.summary_of_changes ?? "";
+  return {
+    subject,
+    text: `We're changing our ${v.title}. The new version applies from ${when}.\n\nWhat's changing:\n${summary}\n${url ? `\nRead it: ${url}\n` : ""}`,
+    html: `<p>We're changing our ${escHtml(v.title)}. The new version applies from <strong>${escHtml(when)}</strong>.</p>
+<p><strong>What's changing</strong></p><p style="white-space:pre-line">${escHtml(summary)}</p>${url ? `\n<p><a href="${escHtml(url)}">Read the ${escHtml(v.title)}</a></p>` : ""}`,
+  };
+}
+
+/** Where notices are recorded (legal_notices): one row per address per version. */
+export type NoticeStore = {
+  dueVersions(): Promise<VersionRow[]>;
+  accounts(): Promise<NoticeAccount[]>;
+  noticed(v: VersionRow): Promise<string[]>;
+  /** Failed sends of [v] claimed back ('sending'), at most [limit]. */
+  retry(v: VersionRow, limit: number): Promise<Recipient[]>;
+  /** Claims [r] for [v] ('sending'); false when a row is already there. */
+  claim(v: VersionRow, r: Recipient): Promise<boolean>;
+  mark(v: VersionRow, email: string, sent: boolean): Promise<void>;
+};
+export type SendNotice = (to: string, mail: NoticeMail) => Promise<{ sent: boolean }>;
+
+/** Sends every notice that is due. Each address is claimed before its email goes, so a retry
+ * or two runs at once never email twice; a row left at 'sending' is never sent again.
+ * With no mailer ([send] null) nothing is claimed: `waiting` counts who would be emailed. */
+export async function runNotices(
+  store: NoticeStore,
+  send: SendNotice | null,
+  pageUrl: (v: VersionRow) => string | null,
+  { now = Date.now(), batch = NOTICE_BATCH } = {},
+) {
+  const versions = (await store.dueVersions()).filter((v) => noticeDue(v, now));
+  const out = { versions: versions.length, sent: 0, failed: 0, late: 0, waiting: 0 };
+  if (!versions.length) return out;
+  const accounts = await store.accounts();
+  let left = batch;
+  for (const v of versions) {
+    if (!send) {
+      out.waiting += noticeRecipients(accounts, await store.noticed(v), v).length;
+      continue;
+    }
+    if (left <= 0) break;
+    const mine = await store.retry(v, left);
+    for (const r of noticeRecipients(accounts, await store.noticed(v), v).slice(0, Math.max(0, left - mine.length))) {
+      if (await store.claim(v, r)) mine.push(r);
+    }
+    if (mine.length && noticeLate(v, now)) out.late += mine.length;
+    const mail = noticeEmail(v, pageUrl(v));
+    for (const r of mine) {
+      const { sent } = await send(r.email, mail);
+      await store.mark(v, r.email, sent);
+      out[sent ? "sent" : "failed"] += 1;
+    }
+    left -= mine.length;
+  }
+  return out;
+}
