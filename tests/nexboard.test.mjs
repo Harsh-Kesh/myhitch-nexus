@@ -10,7 +10,7 @@ import {
   copyrightMatter, documentsOf, handTyped, listed, matterItem, pagePath, parseDecision, parseDocument, reportMatter, statusOf,
 } from "../src/lib/nexboard/legalRules.ts";
 import { PLAN_CATALOG, PLAN_TEXT, TIP_PLATFORM_FEE_BP } from "../src/lib/planCatalog.ts";
-import { countsData, MEASURES, parseRange } from "../src/lib/nexboard/countRules.ts";
+import { countryOf, countsData, isTestOrStaffEmail, MEASURES, parseRange } from "../src/lib/nexboard/countRules.ts";
 import { registerHooks } from "node:module";
 
 const fields = (o) => Object.keys(o).sort();
@@ -258,6 +258,30 @@ test("counts: one row per day, measure and country, only above zero, ordered, co
     ["2026-12-02", "end_users", "AU", 3],
   ]);
   assert.deepEqual([...MEASURES].sort(), ["business_accounts", "end_users"]);
+});
+
+test("counts: test-domain and staff emails are left out, real ones count", () => {
+  for (const e of ["a@example.com", "a@EXAMPLE.org", "a@test.com", "a@mailinator.com", "a@yopmail.com", "a@nexus-test.io",
+    "a@shop.test", "a@x.example", "a@x.invalid", "a@localhost.localhost", "jo+test@gmail.com", "Jo+Test2@outlook.com",
+    "staff@myhitch.com.au", "Staff@MYHITCH.COM.AU"]) {
+    assert.ok(isTestOrStaffEmail(e), e);
+  }
+  for (const e of ["jo@gmail.com", "jo+news@gmail.com", "a@contest.com", "a@test.com.au", "a@example.com.au", "a@notmyhitch.com.au", "a@testing.io"]) {
+    assert.ok(!isTestOrStaffEmail(e), e);
+  }
+});
+
+test("counts: country is the sign-up country, else AU from an ABN or a +61 phone, else unknown", () => {
+  assert.equal(countryOf({ country: "nz", abns: ["51824753556"], phones: ["+61 400 000 000"] }), "NZ");
+  assert.equal(countryOf({ country: null, accountCountry: "gb" }), "GB");
+  assert.equal(countryOf({ country: null, phones: ["+61 (4) 1234-5678"] }), "AU");
+  assert.equal(countryOf({ country: "Australia", abns: ["51 824 753 556"] }), "AU");
+  assert.equal(countryOf({ country: null, abns: ["n/a"], phones: ["0412 345 678", "+64 21 000 000"] }), null);
+  assert.equal(countryOf({ country: null }), null);
+  assert.deepEqual(countsData([
+    { day: "2026-12-01", measure: "end_users", country: null, abns: [], phones: ["+61400000000"], n: 1 },
+    { day: "2026-12-01", measure: "end_users", country: null, abns: [], phones: [], n: 2 },
+  ]).map((r) => [r.country, r.n]), [["AU", 1], [null, 2]]);
 });
 
 test("counts route: 401 without the key, 400 on a bad range, before any database read", async () => {
