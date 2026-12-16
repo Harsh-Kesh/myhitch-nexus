@@ -13,7 +13,7 @@ fails if a field disappears or the money stops adding up.
 | Key | Header `x-api-key`, compared in constant time with `NEXBOARD_API_KEY`. Wrong or missing: `401 {"error":"Unauthorized"}`. Not set on Nexus: `501`. |
 | Envelope | `{ contract, platform: "nexus", asOf, data, meta }`, `cache-control: no-store`. Errors: `{ error }` with `400`, `401`, `404`, `501` or `500`. |
 | Log | One line per call: `[nexboard] <endpoint> <ok|refused|error> <status> <ms> ip=<client>`. Never a body or a key. |
-| Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue}.ts`, `legalDocuments.ts`. |
+| Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue}.ts`, `legalDocuments.ts` (counts: in its route). |
 | Tables | `supabase/migrations/20261216150000_nexboard_standard.sql` (apply before deploying). |
 
 | Method | Path | Contract |
@@ -30,6 +30,7 @@ fails if a field disappears or the money stops adding up.
 | GET | `transactions` | `transactions_v1` |
 | GET | `subscriptions` | `subscriptions_v1` |
 | GET | `subscriptions/events` | `subscription_events_v1` |
+| GET | `counts` | `counts_v1` |
 | GET | `/api/hub/plans` | `plans_v1`, same body, checked with `HUB_API_KEY` for the MYHitch hub |
 
 ## `ping_v1`
@@ -135,6 +136,21 @@ Not reported: ad impressions (advertisers are not charged through Nexus, so no m
 | `cancel_at_period_end` became true | `cancel_requested` |
 
 The migration backfills, for subscriptions that existed before it: `started` at `created_at`, `cancel_requested` for a pending cancellation and `ended` for a cancelled one (both at `updated_at`).
+
+## Accounts and sign-ups
+
+### `counts_v1` (`?from=&to=`, Sydney days, both included)
+
+`from`/`to` are `YYYY-MM-DD`; without `to`, today in Sydney; without `from`, the 30 days ending at `to`. A bad day, `from` after `to`, or more than 400 days apart: `400`. The envelope adds `range: { from, to }`; `meta.measures` is `["end_users", "business_accounts"]`. `data[]`: `{ day, country, measure, n }`, only `n > 0`, ordered by `day`, `measure`, `country` (null last). Counts only, never an account.
+
+Each sign-up opens an account, and every one but an app viewer's also opens a channel (`organizations` with an owner `memberships` row): a viewer gets a creator-type channel for short clips. So each sign-up counts once, by the roles the account holds now (`account_roles`):
+
+| measure | Counts | day | country |
+|---|---|---|---|
+| `end_users` | `accounts` with no channel role (`creator`, `business`, `advertiser`, `producer`, `education`, `organisation`): viewers who signed up on Nexus, with Google, or through the MYHitch app | `accounts.created_at` | `accounts.country` |
+| `business_accounts` | channels (`organizations`) owned by an account with a channel role, or of any type but `creator`: creators, businesses, enterprise, education, government and non-profit, and businesses signed in from the Business Portal. A viewer's clip channel is not one. | `organizations.created_at` | `organizations.country` |
+
+`day` is the Sydney day of `created_at`. `country` is what the person picked at sign-up (ISO two-letter, upper-cased) or null when unknown (Google sign-ups and app viewers record none). Left out: test accounts (emails on `.test`, `.example`, `.invalid`, `.localhost`, `example.com/net/org`, `nexus-test.io`), staff (`moderator`, `finance-admin`, `super-admin`) and channels with no owner (the seeded demo catalogue). Closed accounts still count on the day they opened. An account given a channel role later moves from `end_users` to `business_accounts` (on the day its channel opened). Not reported: `verified_users` and `app_downloads` (the hub reports those).
 
 ## Environment
 

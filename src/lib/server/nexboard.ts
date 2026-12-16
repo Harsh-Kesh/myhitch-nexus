@@ -10,8 +10,9 @@ import { clientIpFromHeaders } from "./requestMeta";
 
 const NO_STORE = { "cache-control": "no-store" };
 
-export const answer = (contract: string, data: unknown, meta: Record<string, unknown> = {}) =>
-  NextResponse.json({ contract, platform: "nexus", asOf: new Date().toISOString(), data, meta }, { headers: NO_STORE });
+/** `extra` adds top-level fields, such as `range` for an endpoint that takes dates. */
+export const answer = (contract: string, data: unknown, meta: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+  NextResponse.json({ contract, platform: "nexus", asOf: new Date().toISOString(), ...extra, data, meta }, { headers: NO_STORE });
 
 export const refuse = (status: number, error: string) => NextResponse.json({ error }, { status, headers: NO_STORE });
 
