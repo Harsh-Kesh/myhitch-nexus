@@ -22,6 +22,20 @@ declare global {
   var __nexusPgPool: Pool | undefined;
 }
 
+/** Supabase's session pooler allows 15 connections in total, shared by every environment
+ * that points at the same database. DATABASE_POOL_MAX lets development and pre-production
+ * take a small share so they can't starve the live site; unset keeps the usual 10.
+ *
+ * A small pool also stops waiting for a free connection after 15s: hubWallet's purchase
+ * transaction looks up entitlement on a second connection, so two at once could otherwise
+ * wait on each other forever. */
+function poolLimits(): { max: number; connectionTimeoutMillis?: number } {
+  const value = Number(process.env.DATABASE_POOL_MAX);
+  return Number.isInteger(value) && value > 0
+    ? { max: value, connectionTimeoutMillis: 15_000 }
+    : { max: 10 };
+}
+
 function createPool(): Pool {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -30,7 +44,7 @@ function createPool(): Pool {
   return new Pool({
     connectionString,
     ssl: { rejectUnauthorized: false },
-    max: 10,
+    ...poolLimits(),
   });
 }
 
