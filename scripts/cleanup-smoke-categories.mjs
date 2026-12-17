@@ -6,6 +6,7 @@
 //
 // Usage: node --env-file=.env.local scripts/cleanup-smoke-categories.mjs [--delete]
 // Without --delete, only lists what would be removed.
+import "./refuse-live.mjs";
 import { Client } from "pg";
 
 const DELETE = process.argv.includes("--delete");

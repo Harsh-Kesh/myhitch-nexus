@@ -1,3 +1,4 @@
+import "./refuse-live.mjs";
 import { Client } from "pg";
 
 const pg = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });

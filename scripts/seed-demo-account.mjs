@@ -13,6 +13,7 @@
 // changes.
 //
 // Usage: node --env-file=.env.local scripts/seed-demo-account.mjs
+import "./refuse-live.mjs";
 import { randomBytes, scrypt as scryptCallback } from "node:crypto";
 import { promisify } from "node:util";
 import { Client } from "pg";

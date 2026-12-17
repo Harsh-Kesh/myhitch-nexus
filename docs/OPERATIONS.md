@@ -5,10 +5,42 @@ Deployment, monitoring, backup and recovery, as they actually exist today. Where
 ## Architecture at a glance
 
 - **App**: Next.js, deployed on Railway. `next build && next start` in production — the same command the e2e suite runs locally against, so a local pass is a meaningful signal for a real deploy.
-- **Database**: a single shared Supabase Postgres instance. There is currently **one environment, not separate dev/staging/production databases** — every migration, seed script and even a local `npm run test:e2e` run reads and writes the same real data the live site serves. This is a deliberate, documented tradeoff for this build's stage (see `docs/DEVELOPMENT-PLAN.md`), not an oversight, but it means any local script that touches the database is a production action.
+- **Database and file storage**: one Supabase project, `myhitch-nexus`, with three separate environments. Live is the project itself; development and pre-production are long-lived branches inside it. Each has its own database, storage and keys, so nothing done on one shows on another. See **Environments** below.
 - **Error tracking**: Sentry, configured via `NEXT_PUBLIC_SENTRY_DSN`.
 - **Search**: Typesense, backing real catalogue search and browse.
 - **Payments**: Stripe, live in test/sandbox mode (Checkout, Billing subscriptions, Connect payouts, webhooks).
+
+## Environments
+
+| Site | Railway environment | Supabase branch | Code |
+|---|---|---|---|
+| dev.myhitchnexus.com.au | development | `development` | `redesign/cinematic` |
+| pre.myhitchnexus.com.au | pre-production | `pre-production` | `redesign/cinematic` |
+| myhitchnexus.com.au | production | `main` (the project itself) | `main` |
+
+- Each Railway environment has its own `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`. All four must come from the same Supabase branch. Two of them are built into the pages, so a change needs a new deployment.
+- Development and pre-production hold made-up data only. Never copy accounts, sessions or payments from live.
+- Scripts and tests that write data import `scripts/refuse-live.mjs`, which stops them if the settings point at live.
+
+### Changing the database
+
+1. Add a file to `supabase/migrations` and commit it. Never change a database by hand: a new environment is built only from these files.
+2. Run `scripts/apply-migrations.mjs` with the development settings, then the pre-production ones.
+3. For live, run it with live's settings and `--live`.
+
+### Setting up an environment from scratch
+
+A new Supabase branch starts almost empty, because most of live's recorded history has names but no SQL. Clear the branch's own `supabase_migrations.schema_migrations` table (never live's), then run with that environment's settings:
+
+```
+node scripts/apply-migrations.mjs
+node scripts/ensure-storage-buckets.mjs
+node scripts/seed-catalogue.mjs
+node scripts/backfill-engagement-fields.mjs
+node scripts/index-catalogue.mjs
+```
+
+The two demo data scripts need Node 22.18 or later; the deployed site runs Node 20, so run those from a computer. Don't run `seed-demo-account.mjs` or `seed-authz-test-accounts.mjs` against a site on the internet: their passwords are in this public repository, and one of the accounts is an administrator. They are for a local database.
 
 ## Deployment
 
@@ -41,7 +73,7 @@ There is no on-call rotation or paging system yet. If something breaks in produc
 1. Check Sentry first for the error.
 2. Check Railway's deployment logs for a build/runtime issue.
 3. If a recent deploy caused it, revert the commit and push — Railway redeploys automatically.
-4. If it's data-related, remember the single-shared-database fact above before running any corrective script — a "fix" run locally is a real production write.
+4. If it's data-related, try the fix on development first. Scripts refuse to write to live, so a live correction is a deliberate step of its own.
 
 ## What's deliberately not done yet
 

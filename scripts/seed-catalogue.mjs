@@ -15,6 +15,7 @@
 //
 // Usage: node --env-file=.env.local scripts/seed-catalogue.mjs
 
+import "./refuse-live.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "pg";
@@ -69,8 +70,9 @@ async function main() {
     for (const ch of channels) {
       const { rows } = await client.query(
         `insert into organizations
-           (name, handle, type, verified, tagline, description, avatar_url, banner_url, country, business_email)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           (name, handle, type, verified, tagline, description, avatar_url, banner_url, country, business_email, joined_at,
+            banner_gradient, avatar_gradient)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::timestamptz, now()),$12,$13)
          returning id`,
         [
           ch.name,
@@ -83,6 +85,9 @@ async function main() {
           ch.bannerUrl ?? null,
           ch.country ?? null,
           ch.contactEmail ?? null,
+          ch.joinedAt ?? null,
+          ch.bannerGradient ?? ["#2A1B4D", "#0D1424"],
+          ch.avatarGradient ?? ["#8B5CF6", "#4C2889"],
         ],
       );
       channelIdMap.set(ch.id, rows[0].id);
@@ -95,6 +100,7 @@ async function main() {
       const { rows } = await client.query(
         `insert into categories (slug, name, description, content_type, featured, accent_token, image_url)
          values ($1,$2,$3,$4,$5,$6,$7)
+         on conflict (slug) do update set name = excluded.name
          returning id`,
         [
           cat.slug,
@@ -134,8 +140,8 @@ async function main() {
            (slug, channel_id, title, synopsis, content_type, status, thumbnail_url, hero_url,
             duration_seconds, release_date, published_at, scheduled_for, language, language_code,
             country, production_company, has_audio_description, trailer_available, sample_src,
-            watermark_enabled, series_id, season_number, episode_number)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+            watermark_enabled, series_id, season_number, episode_number, poster_gradient)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
          returning id`,
         [
           v.slug,
@@ -161,6 +167,7 @@ async function main() {
           null, // series_id — see note above
           v.seasonNumber ?? null,
           v.episodeNumber ?? null,
+          v.posterGradient ?? ["#3B2F6B", "#0B1020"],
         ],
       );
       const videoId = videoRows[0].id;

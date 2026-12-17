@@ -1,3 +1,4 @@
+import "./refuse-live.mjs";
 import assert from "node:assert/strict";
 import { Client } from "pg";
 

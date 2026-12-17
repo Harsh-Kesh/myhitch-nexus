@@ -13,6 +13,7 @@
 // with a chosen predictable id anyway.
 //
 // Usage: node --env-file=.env.local scripts/seed-authz-test-accounts.mjs
+import "./refuse-live.mjs";
 import { randomBytes, scrypt as scryptCallback } from "node:crypto";
 import { promisify } from "node:util";
 import { Client } from "pg";

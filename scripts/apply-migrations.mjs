@@ -8,6 +8,7 @@
 //
 // Usage: node --env-file=.env.local scripts/apply-migrations.mjs
 
+import "./refuse-live.mjs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Client } from "pg";

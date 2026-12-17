@@ -7,6 +7,7 @@
 // keyed by slug/handle, not an insert.
 //
 // Usage: node --env-file=.env.local scripts/backfill-engagement-fields.mjs
+import "./refuse-live.mjs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { Client } from "pg";
