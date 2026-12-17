@@ -4,6 +4,7 @@
 // cascades memberships/videos, then the account itself.
 //
 // Usage: node --env-file=.env.local scripts/cleanup-qa-test-account.mjs [--delete]
+import "./refuse-live.mjs";
 import { Client } from "pg";
 
 const DELETE = process.argv.includes("--delete");

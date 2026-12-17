@@ -1,5 +1,6 @@
 // scripts/test-family-profiles.mjs
 // Verification script for Family Multi-Profile Switching & Parental Controls (Family Tier: "Up to 5 family profiles & parental controls")
+import "./refuse-live.mjs";
 import pg from "pg";
 const { Pool } = pg;
 

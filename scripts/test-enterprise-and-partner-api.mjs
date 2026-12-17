@@ -1,3 +1,4 @@
+import "./refuse-live.mjs";
 import pg from "pg";
 import { createHash, randomBytes } from "node:crypto";
 

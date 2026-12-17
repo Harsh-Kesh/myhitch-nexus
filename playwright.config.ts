@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { liveSettings } from "./scripts/refuse-live.mjs";
 
 // The webServer below already gets .env.local (see its own comment); the test *runner*
 // process is separate and doesn't load it automatically. A handful of tests connect to
@@ -9,6 +10,12 @@ try {
   process.loadEnvFile(".env.local");
 } catch {
   // No .env.local (e.g. CI with env vars set directly) — fine.
+}
+
+// These tests create and delete accounts, so they never run against the live site.
+const live = liveSettings();
+if (live.length > 0) {
+  throw new Error(`Stopped: ${live.join(" and ")} points at the live site.`);
 }
 
 const PORT = Number(process.env.PORT ?? 3100);

@@ -1,5 +1,6 @@
 // scripts/test-business-team.mjs
 // Verification script for Business Team Member Invitations (Business Tier: "Employee access up to 5")
+import "./refuse-live.mjs";
 import pg from "pg";
 const { Pool } = pg;
 

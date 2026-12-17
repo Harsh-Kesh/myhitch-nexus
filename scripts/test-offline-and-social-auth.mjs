@@ -1,5 +1,6 @@
 // scripts/test-offline-and-social-auth.mjs
 // Verification script for Google Social Auth / One-Tap & Offline Downloads
+import "./refuse-live.mjs";
 import pg from "pg";
 const { Pool } = pg;
 
