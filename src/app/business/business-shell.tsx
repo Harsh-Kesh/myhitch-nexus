@@ -88,6 +88,11 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
               icon: <IconUsers />,
               badge: newLeads,
             },
+            {
+              href: "/business/sponsors",
+              label: "Sponsors and partners",
+              icon: <IconSpeakerphone />,
+            },
           ],
         },
         {
