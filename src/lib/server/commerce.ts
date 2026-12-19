@@ -14,7 +14,7 @@ import { query, queryOne } from "./db";
 import { getStripe, StripeNotConfiguredError } from "./stripeClient";
 import { checkRealContentAccess, listRealPlanPurchases } from "./subscriptions";
 import { checkRealChannelMembership } from "./channelMemberships";
-import { computeChannelNetRevenue, type RevenueEntryKind } from "./commissions";
+import { computeChannelNetRevenue, saleFeeBp, scopeForEntitlementKind, type RevenueEntryKind } from "./commissions";
 import { SITE_URL } from "@/lib/utils";
 import { emitNotification } from "./notifications";
 
@@ -278,12 +278,15 @@ async function grantEntitlement(input: {
   const expiresAt = kind === "rent" ? new Date(Date.now() + windowHours * 3_600_000) : null;
   const invoiceRow = await queryOne<{ n: number }>(`select nextval('invoice_number_seq') as n`);
   const invoiceNumber = `NX-${new Date().getFullYear()}-${String(invoiceRow!.n).padStart(6, "0")}`;
+  // MYHitch's fee rate on this sale, kept on the row: the selling business's own terms
+  // (NexBoard), else the catalogue's commission now. Later changes never re-price it.
+  const feeBp = row ? await saleFeeBp(scopeForEntitlementKind(kind), row.channel_id) : null;
 
   const inserted = await query<{ id: string }>(
     `insert into entitlements (
        account_id, video_id, kind, amount_minor, currency, status, invoice_number,
-       stripe_checkout_session_id, stripe_payment_intent_id, expires_at
-     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       stripe_checkout_session_id, stripe_payment_intent_id, expires_at, platform_fee_bp
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      on conflict (stripe_checkout_session_id) do nothing
      returning id`,
     [
@@ -297,6 +300,7 @@ async function grantEntitlement(input: {
       input.paymentKey,
       input.paymentIntentId,
       expiresAt,
+      feeBp,
     ],
   );
   if (inserted.length === 0) return false;

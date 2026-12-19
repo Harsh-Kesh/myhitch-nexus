@@ -137,7 +137,7 @@ export async function createWalletQuote(viewer: AppViewer, videoId: string, kind
     return payee.reason === "portal_unavailable" ? { outcome: "portal_unavailable" } : { outcome: "wallet_unavailable" };
   }
 
-  const split = await splitVideoSale(kind, sale.amountMinor);
+  const split = await splitVideoSale(kind, sale.amountMinor, sale.channelId);
   const expiresAt = new Date(Date.now() + WALLET_QUOTE_TTL_SECONDS * 1000);
   const row = await orders(() =>
     queryOne<{ quote_id: string }>(

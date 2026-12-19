@@ -227,7 +227,7 @@ export async function listPlatformPayouts(): Promise<OrgPayoutRow[]> {
          coalesce(sum(x.amount_minor), 0) as gross_minor,
          coalesce(sum(x.amount_minor - round(x.amount_minor * x.pct / 100.0)), 0) as net_minor
        from (
-         select e.amount_minor, coalesce(cr.platform_share_pct, 0) as pct
+         select e.amount_minor, coalesce(e.platform_fee_bp / 100.0, cr.platform_share_pct, 0) as pct
          from entitlements e
          join videos v on v.id = e.video_id
          left join lateral (
