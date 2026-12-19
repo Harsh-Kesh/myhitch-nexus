@@ -25,13 +25,18 @@ import {
 export async function loadTransactions(): Promise<Tx[]> {
   const [rates, entitlements, wallet, planPayments, memberships, tips] = await Promise.all([
     listCommissionRates(),
-    query<{ id: string; kind: "rent" | "buy" | "ppv"; amount_minor: number; currency: string; status: string; created_at: Date; video_id: string }>(
-      `select id, kind, amount_minor, currency, status, created_at, video_id
+    // platform_fee_bp: the rate stored on the sale (a business's own terms, or the
+    // catalogue's then); null on sales from before it was kept, which read commission_rates.
+    query<{ id: string; kind: "rent" | "buy" | "ppv"; amount_minor: number; currency: string; status: string; created_at: Date; video_id: string; platform_fee_bp: number | null }>(
+      `select id, kind, amount_minor, currency, status, created_at, video_id, platform_fee_bp
        from entitlements where stripe_checkout_session_id not like 'wallet\\_%'`,
     ),
-    query<{ quote_id: string; video_id: string; amount_minor: number; currency: string; platform_fee_minor: number; status: string; confirmed_at: Date | null; created_at: Date; refunded_at: Date | null }>(
-      `select quote_id, video_id, amount_minor, currency, platform_fee_minor, status, confirmed_at, created_at, refunded_at
-       from hub_wallet_orders where status in ('confirmed', 'refunded')`,
+    query<{ quote_id: string; video_id: string; amount_minor: number; currency: string; platform_fee_minor: number; status: string; confirmed_at: Date | null; created_at: Date; refunded_at: Date | null; platform_fee_bp: number | null }>(
+      `select o.quote_id, o.video_id, o.amount_minor, o.currency, o.platform_fee_minor, o.status, o.confirmed_at, o.created_at, o.refunded_at,
+              e.platform_fee_bp
+       from hub_wallet_orders o
+       left join entitlements e on e.stripe_checkout_session_id = 'wallet_' || o.quote_id::text
+       where o.status in ('confirmed', 'refunded')`,
     ),
     // The subscription an invoice paid: the account's subscription on that plan that had
     // started by then (the latest one).
@@ -47,8 +52,8 @@ export async function loadTransactions(): Promise<Tx[]> {
     query<{ id: string; channel_id: string; amount_minor: number; currency: string; created_at: Date }>(
       `select id, channel_id, amount_minor, currency, created_at from membership_payments`,
     ),
-    query<{ id: string; channel_id: string; amount_cents: number; currency: string; platform_fee_cents: number; status: string; created_at: Date }>(
-      `select id, channel_id, amount_cents, currency, platform_fee_cents, status, created_at
+    query<{ id: string; channel_id: string; amount_cents: number; currency: string; platform_fee_cents: number; status: string; created_at: Date; platform_fee_bp: number | null }>(
+      `select id, channel_id, amount_cents, currency, platform_fee_cents, status, created_at, platform_fee_bp
        from creator_tips where status in ('completed', 'refunded')`,
     ),
   ]);
@@ -56,7 +61,7 @@ export async function loadTransactions(): Promise<Tx[]> {
   const payments: Payment[] = [];
   for (const e of entitlements) {
     const scope = e.kind === "ppv" ? "ppv" : "purchase_rental";
-    const pct = pickEffectiveRate(rates, scope, e.created_at);
+    const pct = e.platform_fee_bp != null ? e.platform_fee_bp / 100 : pickEffectiveRate(rates, scope, e.created_at);
     const at = e.created_at.toISOString();
     payments.push({
       id: `entitlement:${e.id}`, at, currency: e.currency, soldVia: "stripe",
@@ -72,7 +77,7 @@ export async function loadTransactions(): Promise<Tx[]> {
       id: `wallet:${o.quote_id}`, at, currency: o.currency, soldVia: "wallet",
       grossCents: o.amount_minor, feeCents: o.platform_fee_minor,
       itemId: "commission_purchase_rental", amountCents: null,
-      rateBp: pickEffectiveRate(rates, "purchase_rental", new Date(at)) * 100, objectType: "video", objectId: o.video_id,
+      rateBp: o.platform_fee_bp ?? pickEffectiveRate(rates, "purchase_rental", new Date(at)) * 100, objectType: "video", objectId: o.video_id,
       refund: o.status === "refunded"
         ? { id: `wallet-refund:${o.quote_id}`, at: (o.refunded_at ?? new Date(at)).toISOString(), grossCents: o.amount_minor }
         : null,
@@ -100,7 +105,7 @@ export async function loadTransactions(): Promise<Tx[]> {
     payments.push({
       id: `tip:${t.id}`, at, currency: t.currency, soldVia: "stripe",
       grossCents: t.amount_cents, feeCents: t.platform_fee_cents,
-      itemId: "tip_platform_fee", amountCents: null, rateBp: TIP_PLATFORM_FEE_BP, objectType: "channel", objectId: t.channel_id,
+      itemId: "tip_platform_fee", amountCents: null, rateBp: t.platform_fee_bp ?? TIP_PLATFORM_FEE_BP, objectType: "channel", objectId: t.channel_id,
       refund: t.status === "refunded" ? { id: `tip-refund:${t.id}`, at, grossCents: t.amount_cents } : null,
     });
   }

@@ -12,6 +12,7 @@ import {
 } from "../src/lib/nexboard/legalRules.ts";
 import { PLAN_CATALOG, PLAN_TEXT, TIP_PLATFORM_FEE_BP } from "../src/lib/planCatalog.ts";
 import { countryOf, countsData, isTestOrStaffEmail, MEASURES, parseRange } from "../src/lib/nexboard/countRules.ts";
+import { adjustedCents, businessAccount, parseTerms, refusalOf, termsAt, termsNoticeMail } from "../src/lib/nexboard/termsRules.ts";
 import { registerHooks } from "node:module";
 
 const fields = (o) => Object.keys(o).sort();
@@ -375,4 +376,69 @@ test("counts route: 401 without the key, 400 on a bad range, before any database
   assert.equal(bad.status, 400);
   assert.equal(bad.headers.get("cache-control"), "no-store");
   assert.ok(typeof (await bad.json()).error === "string");
+});
+
+// --- business_accounts_v1 and account_terms_v1 ------------------------------------
+
+const BIZ_FIELDS = ["accountId", "portalUserId", "emailHash", "name", "legalName", "abn", "country", "status", "createdAt", "subscriptions", "fees", "terms"];
+const termsRow = (over) => ({
+  termsId: "t1", feeRateBp: null, feeReset: false, subscriptionAdjustBp: null, effectiveFrom: "2026-12-01T00:00:00Z",
+  effectiveUntil: null, status: "applied", receivedAt: "2026-12-01T00:00:00Z", ...over,
+});
+const FEES = [{ itemId: "commission_purchase_rental", rateBp: 3000, unit: "video_sale" }, { itemId: "tip_platform_fee", rateBp: TIP_PLATFORM_FEE_BP, unit: "tip" }];
+const biz = (terms) => ({
+  accountId: "a1", portalUserId: "auth0|abc", emailHash: "f".repeat(64), name: "Shop", legalName: "Shop Pty Ltd", abn: "12 345 678 901",
+  country: "AU", status: "active", createdAt: "2026-10-01T00:00:00Z", terms,
+  subscriptions: [{ id: "s1", itemId: "business_month", status: "active", currency: "AUD", interval: "month", amountCents: 2900, currentPeriodEnd: "2027-01-01T00:00:00.000Z", listAmountCents: 2900 }],
+});
+
+test("business accounts: every field; the business's own fee replaces the catalogue's, the list rate stays", () => {
+  const plain = businessAccount(biz([]), FEES, Date.parse("2026-12-19T00:00:00Z"));
+  same(plain, BIZ_FIELDS);
+  assert.equal(plain.abn, "12345678901");
+  assert.equal(plain.terms, null);
+  assert.deepEqual(plain.fees.map((f) => [f.rateBp, f.listRateBp]), [[3000, 3000], [1000, 1000]]);
+  same(plain.subscriptions[0], ["subscriptionId", "itemId", "status", "currency", "interval", "listAmountCents", "amountCents", "renewsAt"]);
+
+  const own = businessAccount(biz([termsRow({ feeRateBp: 500, subscriptionAdjustBp: -1500 })]), FEES, Date.parse("2026-12-19T00:00:00Z"));
+  assert.deepEqual(own.fees.map((f) => [f.itemId, f.rateBp, f.listRateBp]), [["commission_purchase_rental", 500, 3000], ["tip_platform_fee", 500, 1000]]);
+  assert.deepEqual([own.subscriptions[0].listAmountCents, own.subscriptions[0].amountCents], [2900, 2465]);
+  assert.deepEqual(own.terms, { termsId: "t1", feeRateBp: 500, feeAmountCents: null, subscriptionAdjustBp: -1500, from: "2026-12-01T00:00:00Z", until: null });
+});
+
+test("terms: start at effectiveFrom, end at effectiveUntil, a later row replaces only what it sets, reset goes back", () => {
+  const rows = [
+    termsRow({ termsId: "a", feeRateBp: 500, subscriptionAdjustBp: 1000, effectiveUntil: "2027-06-01T00:00:00Z" }),
+    termsRow({ termsId: "b", subscriptionAdjustBp: -2000, effectiveFrom: "2027-01-01T00:00:00Z", receivedAt: "2026-12-10T00:00:00Z" }),
+    termsRow({ termsId: "c", feeReset: true, effectiveFrom: "2027-03-01T00:00:00Z", receivedAt: "2026-12-11T00:00:00Z" }),
+    termsRow({ termsId: "x", feeRateBp: 0, status: "refused" }),
+  ];
+  const at = (d) => termsAt(rows, Date.parse(d));
+  assert.deepEqual([at("2026-11-30T00:00:00Z").feeRateBp, at("2026-11-30T00:00:00Z").adjustBp], [null, 0]);
+  assert.deepEqual([at("2026-12-15T00:00:00Z").feeRateBp, at("2026-12-15T00:00:00Z").adjustBp], [500, 1000]);
+  assert.deepEqual([at("2027-02-01T00:00:00Z").feeRateBp, at("2027-02-01T00:00:00Z").adjustBp], [500, -2000]);
+  assert.deepEqual([at("2027-03-02T00:00:00Z").feeRateBp, at("2027-03-02T00:00:00Z").adjustBp], [null, -2000]);
+  assert.equal(termsAt([rows[0]], Date.parse("2027-06-01T00:00:00Z")).feeRateBp, null);
+  assert.equal(adjustedCents(2900, 1000), 3190);
+  assert.equal(adjustedCents(999, -1500), 849);
+});
+
+test("terms requests: bad bodies are 400s, wrong values refused with the standard's codes", () => {
+  assert.ok("error" in parseTerms("a1", null));
+  assert.ok("error" in parseTerms("a1", { fee: { rateBp: 500 } }));
+  assert.ok("error" in parseTerms("a1", { termsId: "t", effectiveFrom: "soon" }));
+  const t = (body) => parseTerms("a1", { termsId: "t1", ...body }).terms;
+  const now = Date.parse("2026-12-19T00:00:00Z");
+  assert.equal(refusalOf(t({ fee: { rateBp: 500 } }), false, now).code, "unknown_account");
+  assert.equal(refusalOf(t({ fee: { rateBp: 500 } }), true, now), null);
+  assert.equal(refusalOf(t({ subscriptionAdjustBp: -1500, notice: false }), true, now), null);
+  assert.equal(refusalOf(t({}), true, now).code, "invalid_value");
+  assert.equal(refusalOf(t({ fee: { rateBp: 10_001 } }), true, now).code, "invalid_value");
+  assert.equal(refusalOf(t({ subscriptionAdjustBp: 1.5 }), true, now).code, "invalid_value");
+  assert.equal(refusalOf(t({ fee: { rateBp: 500, reset: true } }), true, now).code, "invalid_value");
+  assert.equal(refusalOf(t({ fee: { amountCents: 150 } }), true, now).code, "not_supported");
+  assert.equal(refusalOf(t({ fee: { reset: true }, effectiveUntil: "2026-12-01T00:00:00Z" }), true, now).code, "invalid_value");
+  const mail = termsNoticeMail(t({ subscriptionAdjustBp: 1000, effectiveUntil: "2027-12-31T13:00:00Z" }), "2027-02-01T00:00:00Z");
+  assert.match(mail.text, /10% more/);
+  assert.match(mail.text, /1 January 2028/);
 });

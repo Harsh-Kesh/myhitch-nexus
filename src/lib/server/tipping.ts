@@ -4,16 +4,21 @@ import "server-only";
 import type Stripe from "stripe";
 import { query, queryOne } from "./db";
 import { getStripe, StripeNotConfiguredError } from "./stripeClient";
+import { termsFeeBp } from "./commissions";
 import { SITE_URL } from "@/lib/utils";
+import { TIP_PLATFORM_FEE_BP } from "@/lib/planCatalog";
 
 /** Same flat 10%/90% split used at checkout-creation time (createTipCheckoutSession) —
  * kept as one function so a renewal invoice's split can never drift from the split
  * quoted to the fan when they set up patronage. Not yet wired to the admin-configurable
  * commission_rates table (unlike purchases/rentals/ad revenue) — a known, disclosed gap,
- * not an oversight; tracked as follow-up work, not blocking real money reaching creators. */
-function splitTipAmount(amountCents: number): { platformFeeCents: number; creatorAmountCents: number } {
-  const platformFeeCents = Math.round(amountCents * 0.1);
-  return { platformFeeCents, creatorAmountCents: amountCents - platformFeeCents };
+ * not an oversight; tracked as follow-up work, not blocking real money reaching creators.
+ * A business with its own terms from NexBoard pays its own rate instead of the 10%; the
+ * rate used is stored on the tip (platform_fee_bp). */
+async function splitTipAmount(channelId: string, amountCents: number) {
+  const feeBp = (await termsFeeBp(channelId)) ?? TIP_PLATFORM_FEE_BP;
+  const platformFeeCents = Math.round((amountCents * feeBp) / 10_000);
+  return { platformFeeCents, creatorAmountCents: amountCents - platformFeeCents, feeBp };
 }
 
 export interface CreateTipInput {
@@ -96,15 +101,15 @@ export async function createTipCheckoutSession(
     return { outcome: "channel_not_found" };
   }
 
-  const { platformFeeCents, creatorAmountCents } = splitTipAmount(amountCents);
+  const { platformFeeCents, creatorAmountCents, feeBp } = await splitTipAmount(channelId, amountCents);
 
   // Insert pending tip record
   const tip = await queryOne<CreatorTipRow>(
     `insert into creator_tips (
       channel_id, account_id, supporter_name, supporter_email,
       amount_cents, currency, message, is_patron,
-      platform_fee_cents, creator_amount_cents, status
-    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')
+      platform_fee_cents, creator_amount_cents, status, platform_fee_bp
+    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', $11)
     returning *`,
     [
       channelId,
@@ -117,6 +122,7 @@ export async function createTipCheckoutSession(
       Boolean(isPatron),
       platformFeeCents,
       creatorAmountCents,
+      feeBp,
     ],
   );
 
@@ -243,14 +249,14 @@ export async function recordPatronRenewalFromInvoice(invoice: Stripe.Invoice): P
 
   const amountCents = invoice.amount_paid;
   if (amountCents <= 0) return;
-  const { platformFeeCents, creatorAmountCents } = splitTipAmount(amountCents);
+  const { platformFeeCents, creatorAmountCents, feeBp } = await splitTipAmount(channelId, amountCents);
 
   await query(
     `insert into creator_tips (
        channel_id, account_id, supporter_name, supporter_email,
        amount_cents, currency, is_patron, stripe_session_id, stripe_payment_intent_id,
-       status, platform_fee_cents, creator_amount_cents
-     ) values ($1, $2, 'Patron', null, $3, $4, true, $5, null, 'completed', $6, $7)`,
+       status, platform_fee_cents, creator_amount_cents, platform_fee_bp
+     ) values ($1, $2, 'Patron', null, $3, $4, true, $5, null, 'completed', $6, $7, $8)`,
     [
       channelId,
       accountId,
@@ -259,6 +265,7 @@ export async function recordPatronRenewalFromInvoice(invoice: Stripe.Invoice): P
       subscriptionId,
       platformFeeCents,
       creatorAmountCents,
+      feeBp,
     ],
   );
 }

@@ -13,8 +13,8 @@ fails if a field disappears or the money stops adding up.
 | Key | Header `x-api-key`, compared in constant time with `NEXBOARD_API_KEY`. Wrong or missing: `401 {"error":"Unauthorized"}`. Not set on Nexus: `501`. |
 | Envelope | `{ contract, platform: "nexus", asOf, data, meta }`, `cache-control: no-store`. Errors: `{ error }` with `400`, `401`, `404`, `501` or `500`. |
 | Log | One line per call: `[nexboard] <endpoint> <ok|refused|error> <status> <ms> ip=<client>`. Never a body or a key. |
-| Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue}.ts`, `legalDocuments.ts` (counts: in its route). |
-| Tables | `supabase/migrations/20261216150000_nexboard_standard.sql` (apply before deploying). |
+| Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue,Terms}.ts`, `legalDocuments.ts` (counts: in its route). |
+| Tables | `supabase/migrations/20261216150000_nexboard_standard.sql`, `20261219090000_nexboard_account_terms.sql` (apply each before deploying the code that uses it). |
 
 | Method | Path | Contract |
 |---|---|---|
@@ -31,6 +31,9 @@ fails if a field disappears or the money stops adding up.
 | GET | `subscriptions` | `subscriptions_v1` |
 | GET | `subscriptions/events` | `subscription_events_v1` |
 | GET | `counts` | `counts_v1` |
+| GET | `business-accounts` | `business_accounts_v1` |
+| POST | `business-accounts/{accountId}/terms` | `account_terms_v1` |
+| GET | `business-accounts/{accountId}/terms/{termsId}` | `account_terms_v1` |
 | GET | `/api/hub/plans` | `plans_v1`, same body, checked with `HUB_API_KEY` for the MYHitch hub |
 
 ## `ping_v1`
@@ -112,7 +115,7 @@ All fields of the standard. `grossCents = feeCents + taxCents + thirdPartyCents`
 
 | id | Source | fee / third party | itemId |
 |---|---|---|---|
-| `entitlement:<id>` | card rent/buy/PPV (`entitlements`) | commission in effect at the sale / the creator | `commission_purchase_rental` or `commission_ppv`, `rateBp` |
+| `entitlement:<id>` | card rent/buy/PPV (`entitlements`) | the rate stored on the sale (`platform_fee_bp`: the business's own terms, else the catalogue's then; older sales: commission in effect at the sale) / the creator | `commission_purchase_rental` or `commission_ppv`, `rateBp` |
 | `entitlement-refund:<id>` | an entitlement marked `refunded` | fee back in proportion. Nexus keeps no refund time for it, so `occurredAt` is the sale's | as the sale |
 | `wallet:<quoteId>` | rent/buy paid from the MYHitch Wallet (`hub_wallet_orders`), `soldVia: wallet` | `platform_fee_minor` / the business | `commission_purchase_rental` |
 | `wallet-refund:<quoteId>` | a refunded wallet order, at `refunded_at` | fee back in full | as the sale |
@@ -155,6 +158,37 @@ Each sign-up opens an account, and every one but an app viewer's also opens a ch
 | `business_accounts` | channels (`organizations`) owned by an account with a channel role, or of any type but `creator`: creators, businesses, enterprise, education, government and non-profit, and businesses signed in from the Business Portal. A viewer's clip channel is not one. | `organizations.created_at` | `organizations.country` |
 
 `day` is the Sydney day of `created_at`. `country` is what the person picked at sign-up (ISO two-letter, upper-cased; for a channel, the channel's, else its owner's). Without one, `AU` if the account gave an 11-digit ABN or a contact mobile starting `+61` on a channel it owns (`organization_verification`); otherwise null (Google sign-ups and app viewers often record none). Never from an IP address, never a default. Left out (`TEST_OR_STAFF_EMAIL` in `countRules.ts`, lower-cased email): domains `example.com/net/org`, `test.com`, `mailinator.com`, `yopmail.com`, `nexus-test.io`; domains ending `.test`, `.example`, `.invalid`, `.localhost`; `+test` in the local part; staff at `myhitch.com.au`; staff roles (`moderator`, `finance-admin`, `super-admin`); and channels with no owner (the seeded demo catalogue). Closed accounts (`status` `closed`; the app never deletes an account) still count on the day they opened. An account given a channel role later moves from `end_users` to `business_accounts` (on the day its channel opened). Not reported: `verified_users` and `app_downloads` (the hub reports those).
+
+## Business accounts and their own terms
+
+### `business_accounts_v1` (`?limit=&offset=`, by `accountId`)
+
+A business is an **account** (`accountId` = `accounts.id`, the same id `subscriptions_v1.accountId` uses) that owns (`memberships.org_role = 'owner'`) a channel of a business type (`business`, `government`, `education`, `non_profit`, ...), or a creator channel while it holds a selling role: the `counts_v1` `business_accounts` rule, with test and staff accounts left out the same way. One row per account, however many channels it owns.
+
+| Field | On Nexus |
+|---|---|
+| `portalUserId` | `accounts.auth0_user_id` (the Auth0 `sub`), null when the account never signed in through Auth0 |
+| `emailHash` | SHA-256 of the channel's `business_email`, else the account's email, trimmed and lower-cased |
+| `name`, `legalName`, `abn` | of the first channel it owns (business types first): `organizations.name`; `organization_verification.legal_entity_name` (else the ABN Lookup entity name); its ABN when 11 digits |
+| `country` | the `counts_v1` rule (channel, account, ABN, `+61` mobile) |
+| `status` | `accounts.status` (`active`, `pending`, `suspended`, `closed`) |
+| `createdAt` | when that channel opened |
+| `subscriptions[]` | the account's `subscriptions_v1` rows not `ended`. `listAmountCents`: `PLAN_CATALOG` price (Enterprise: the price agreed for its organization); `amountCents`: list x (1 + `subscriptionAdjustBp`/10000) while terms adjust it, else what Stripe charges. `renewsAt` null when `cancelling`. |
+| `fees[]` | every active percent fee of `plans_v1`: `commission_purchase_rental`, `commission_ppv`, `commission_ad_revenue`, `tip_platform_fee`. `rateBp` is the business's own when its terms set one. |
+| `terms` | the latest terms in effect now, with the fee and adjustment that apply; null when nothing special applies |
+
+`meta.termsSupported`: `{ fee: true, subscription: true }`. Every Nexus subscription is billed on Nexus's own Stripe (also in the MYHitch app), so none is refused `not_supported` for being an App Store or Google Play one, and none is billed through the Business Portal.
+
+### `account_terms_v1`
+
+`POST business-accounts/{accountId}/terms`, `GET business-accounts/{accountId}/terms/{termsId}`: body and answer exactly as the standard. Kept in `nexboard_account_terms`, once per `termsId` (the same `termsId` with other details is a `400`).
+
+- **Refused**: `unknown_account` (not a business above), `invalid_value` (no fee and no adjustment, a fee that is not exactly one of `rateBp`/`amountCents`/`reset`, `rateBp` not 0 to 10000, `subscriptionAdjustBp` not a whole number from -10000 to 10000, `effectiveUntil` not after the start), `not_supported` for `fee.amountCents` (every Nexus fee is a percentage).
+- **Start**: `effectiveFrom`, never earlier than when Nexus receives the terms (so no past sale or renewal is re-priced). A later `termsId` replaces an earlier one from its own `effectiveFrom`, for what it sets: one that sends only a fee keeps the earlier subscription adjustment, and the other way round.
+- **Fee**: applied at every sale from `effectiveFrom` to `effectiveUntil`, by the business's channels: card and MYHitch Wallet rent/buy/PPV (`commerce.ts` `grantEntitlement`, `commissions.ts` `splitVideoSale`), tips and patron payments (`tipping.ts`), ad revenue shares (`adsServing.ts`). The rate used is kept on the sale (`entitlements.platform_fee_bp`, `creator_tips.platform_fee_bp`, the fee already stored on wallet orders and ad impressions), so `transactions_v1.rateBp` and the creator's balance show it and later terms never change a past sale. `status` `applied` as soon as it starts.
+- **Subscription**: when the terms start, every running plan subscription of the account is changed in Stripe with `proration_behavior: none`, so the new price is billed from its next renewal. A discount is a shared `percent_off`, `duration: forever` coupon (`nexus_terms_off_<bp>`); an increase is an inline price for this business at list x (1 + adj/10000), rounded to the cent. At `effectiveUntil`, or with later terms of 0, the coupon is removed and the list price restored. A subscription the business starts or changes while terms apply is priced with them. `status` stays `scheduled` until Stripe has been changed.
+- **When**: Nexus has no scheduler, so a start or end that falls later is applied at the next `GET business-accounts`, the next `GET .../terms/{termsId}` of that business, or its next `POST`. A Stripe failure is logged and retried at the next of those.
+- **Notice**: `notice: true` sends the business (its channel's business email, else the account's) the new terms through the legal notices' sender (`legalNotices.ts` `sendNoticeEmail`). Nexus has no email provider yet, so it is logged instead, `noticeSentAt` stays null, and `manualSteps` says to send it.
 
 ## Environment
 
