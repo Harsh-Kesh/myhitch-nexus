@@ -12,6 +12,8 @@ import { emitNotification } from "./notifications";
 import { invoiceClientSecret } from "./appPayments";
 import { SITE_URL } from "@/lib/utils";
 import { PLAN_CATALOG, type BillingInterval, type PlanId } from "@/lib/planCatalog";
+import { loadAccountTerms } from "./commissions";
+import { adjustedCents, termsAt } from "@/lib/nexboard/termsRules";
 
 // Plan prices live in @/lib/planCatalog (shared with the pricing page and NexBoard);
 // re-exported so existing imports from this module keep working.
@@ -38,6 +40,82 @@ async function getOrCreatePlanProduct(plan: PlanId): Promise<string> {
     await getStripe().products.create({ id: productId, name: PLAN_CATALOG[plan].productName });
   }
   return productId;
+}
+
+// --- A business's own terms (NexBoard account_terms_v1) ------------------------------
+// The subscription adjustment in the account's terms (nexboard_account_terms, read by
+// termsAt()): an increase is billed as the list price x (1 + adjustBp / 10000), rounded to
+// the cent, through inline price_data (a Stripe Price made for this business); a discount
+// is a shared `percent_off`, `duration: forever` coupon on the subscription, so the plan's
+// list price stays the same for everyone else.
+
+/** The coupon for `offBp` basis points off, made once and reused by every business on it. */
+async function termsCoupon(offBp: number): Promise<string> {
+  const id = `nexus_terms_off_${offBp}`;
+  try {
+    await getStripe().coupons.retrieve(id);
+  } catch (err) {
+    if ((err as { code?: string }).code !== "resource_missing") throw err;
+    await getStripe().coupons.create({ id, percent_off: offBp / 100, duration: "forever", name: `Agreed terms: ${offBp / 100}% off` });
+  }
+  return id;
+}
+
+/** What a new or changed subscription of `accountId` is billed for a plan whose list price
+ * is `listMinor`: its own terms in effect now, else the list price. */
+async function priceForAccount(accountId: string, listMinor: number): Promise<{ unitAmount: number; discounts: { coupon: string }[] }> {
+  const { adjustBp } = termsAt((await loadAccountTerms([accountId])).get(accountId) ?? []);
+  if (adjustBp > 0) return { unitAmount: adjustedCents(listMinor, adjustBp), discounts: [] };
+  if (adjustBp < 0) return { unitAmount: listMinor, discounts: [{ coupon: await termsCoupon(-adjustBp) }] };
+  return { unitAmount: listMinor, discounts: [] };
+}
+
+/** A plan's list price for `accountId`: the catalogue's, or for Enterprise the price agreed
+ * for the organization it holds. */
+async function listPriceMinor(accountId: string, plan: PlanId, interval: BillingInterval): Promise<number | null> {
+  if (plan !== "enterprise") return PLAN_CATALOG[plan].prices[interval] ?? null;
+  const row = await queryOne<{ price: number | null }>(
+    `select max(o.enterprise_price_minor) as price from memberships m join organizations o on o.id = m.organization_id
+     where m.account_id = $1 and m.org_role = 'owner'`,
+    [accountId],
+  );
+  return row?.price ?? null;
+}
+
+/** Puts every running plan subscription of `accountId` on `adjustBp` (0: the list price)
+ * from its next renewal: nothing is charged or credited now (`proration_behavior: none`).
+ * Safe to repeat: it sets the whole state each time. The webhook's
+ * customer.subscription.updated records the new price as usual. */
+export async function applyTermsToSubscriptions(accountId: string, adjustBp: number): Promise<number> {
+  const subs = await query<{ plan: PlanId; billing_interval: BillingInterval; stripe_subscription_id: string }>(
+    `select plan, billing_interval, stripe_subscription_id from subscriptions
+     where account_id = $1 and channel_id is null and status in ('active', 'past_due')`,
+    [accountId],
+  );
+  for (const sub of subs) {
+    const list = await listPriceMinor(accountId, sub.plan, sub.billing_interval);
+    if (list == null) throw new Error(`No list price for the ${sub.plan} plan of account ${accountId}.`);
+    const target = adjustBp > 0 ? adjustedCents(list, adjustBp) : list;
+    const current = await getStripe().subscriptions.retrieve(sub.stripe_subscription_id);
+    const item = current.items.data[0];
+    if (!item) throw new Error(`Stripe subscription ${sub.stripe_subscription_id} has no line item.`);
+    await getStripe().subscriptions.update(sub.stripe_subscription_id, {
+      proration_behavior: "none",
+      discounts: adjustBp < 0 ? [{ coupon: await termsCoupon(-adjustBp) }] : "",
+      ...(item.price.unit_amount === target
+        ? {}
+        : {
+            items: [{
+              id: item.id,
+              price_data: {
+                currency: item.price.currency, product: await getOrCreatePlanProduct(sub.plan), unit_amount: target,
+                recurring: { interval: sub.billing_interval },
+              },
+            }],
+          }),
+    });
+  }
+  return subs.length;
 }
 
 /** Any existing active/past_due row for this account on ANY plan — not just the one
@@ -81,6 +159,8 @@ export async function startOrChangePlan(
   if (!unitAmount) return { outcome: "invalid_interval" };
 
   const existing = await findActivePaidSubscription(accountId);
+  // The account's own terms from NexBoard, if any: a price for this business, or a coupon.
+  const price = await priceForAccount(accountId, unitAmount);
 
   if (existing && existing.plan === plan && existing.billing_interval === interval) {
     return { outcome: "already_subscribed" };
@@ -105,11 +185,12 @@ export async function startOrChangePlan(
           price_data: {
             currency: definition.currency,
             product: productId,
-            unit_amount: unitAmount,
+            unit_amount: price.unitAmount,
             recurring: { interval },
           },
         },
       ],
+      discounts: price.discounts.length ? price.discounts : "",
       proration_behavior: "always_invoice",
       metadata: { accountId, plan },
       // "cancel at period end" belongs to the subscription object, not to whichever
@@ -140,12 +221,13 @@ export async function startOrChangePlan(
         price_data: {
           currency: definition.currency,
           product_data: { name: definition.productName },
-          unit_amount: unitAmount,
+          unit_amount: price.unitAmount,
           recurring: { interval },
         },
         quantity: 1,
       },
     ],
+    discounts: price.discounts.length ? price.discounts : undefined,
     // Also set on the subscription itself (not just this session) so a later
     // customer.subscription.updated/deleted webhook — which carries the Subscription
     // object, not the Checkout Session — still has accountId/plan to work with.
@@ -266,6 +348,7 @@ export async function startAppSubscription(
   }
 
   const productId = await getOrCreatePlanProduct(plan);
+  const price = await priceForAccount(accountId, unitAmount);
   const subscription = await stripe.subscriptions.create({
     customer: customerId,
     items: [
@@ -273,11 +356,12 @@ export async function startAppSubscription(
         price_data: {
           currency: definition.currency,
           product: productId,
-          unit_amount: unitAmount,
+          unit_amount: price.unitAmount,
           recurring: { interval },
         },
       },
     ],
+    discounts: price.discounts.length ? price.discounts : undefined,
     payment_behavior: "default_incomplete",
     payment_settings: { save_default_payment_method: "on_subscription" },
     metadata: { accountId, plan },
@@ -368,6 +452,7 @@ export async function startEnterpriseSubscription(
     [accountId],
   );
   if (existing) return { outcome: "already_subscribed" };
+  const price = await priceForAccount(accountId, org.enterprise_price_minor);
 
   const session = await getStripe().checkout.sessions.create({
     mode: "subscription",
@@ -377,12 +462,13 @@ export async function startEnterpriseSubscription(
         price_data: {
           currency: "aud",
           product_data: { name: `Nexus Enterprise — ${org.name}` },
-          unit_amount: org.enterprise_price_minor,
+          unit_amount: price.unitAmount,
           recurring: { interval: org.enterprise_billing_interval },
         },
         quantity: 1,
       },
     ],
+    discounts: price.discounts.length ? price.discounts : undefined,
     subscription_data: { metadata: { accountId, plan: "enterprise", orgId } },
     success_url: `${SITE_URL}${returnPath}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${SITE_URL}${returnPath}?checkout=cancelled`,

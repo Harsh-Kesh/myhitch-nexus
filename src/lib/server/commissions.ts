@@ -4,8 +4,63 @@
 // never disagree about how much a channel has actually earned.
 import "server-only";
 import { query, queryOne } from "./db";
+import { termsAt, type TermsRow } from "@/lib/nexboard/termsRules";
 
 export type CommissionScope = "purchase_rental" | "ppv" | "membership" | "ad_revenue";
+
+/** Every terms row NexBoard sent for these accounts (nexboard_account_terms), refused ones
+ * included (termsAt() skips them). Empty before that table exists, so sales and checkouts
+ * keep the catalogue rate until the migration is applied. */
+export async function loadAccountTerms(accountIds: string[]): Promise<Map<string, TermsRow[]>> {
+  const byAccount = new Map<string, TermsRow[]>();
+  if (!accountIds.length) return byAccount;
+  let rows: { account_id: string; terms_id: string; fee_rate_bp: number | null; fee_reset: boolean; subscription_adjust_bp: number | null;
+    effective_from: Date; effective_until: Date | null; status: TermsRow["status"]; received_at: Date }[];
+  try {
+    rows = await query(
+      `select account_id, terms_id, fee_rate_bp, fee_reset, subscription_adjust_bp, effective_from, effective_until, status, received_at
+       from nexboard_account_terms where account_id = any($1::text[])`,
+      [accountIds],
+    );
+  } catch (err) {
+    if ((err as { code?: string }).code === "42P01") return byAccount;
+    throw err;
+  }
+  for (const r of rows) {
+    const list = byAccount.get(r.account_id) ?? [];
+    list.push({
+      termsId: r.terms_id, feeRateBp: r.fee_rate_bp, feeReset: r.fee_reset, subscriptionAdjustBp: r.subscription_adjust_bp,
+      effectiveFrom: r.effective_from.toISOString(), effectiveUntil: r.effective_until?.toISOString() ?? null,
+      status: r.status, receivedAt: r.received_at.toISOString(),
+    });
+    byAccount.set(r.account_id, list);
+  }
+  return byAccount;
+}
+
+/** The account that holds a channel: its first owner. */
+async function channelOwner(organizationId: string): Promise<string | null> {
+  const row = await queryOne<{ account_id: string }>(
+    `select account_id from memberships where organization_id::text = $1 and org_role = 'owner' order by created_at limit 1`,
+    [organizationId],
+  );
+  return row?.account_id ?? null;
+}
+
+/** The fee in basis points the business's own terms set for a sale by the channel
+ * `organizationId` at `at`, or null when its sales pay the catalogue's rate. Every fee Nexus
+ * takes on a channel's sales (commissions and the tip fee) reads this first. */
+export async function termsFeeBp(organizationId: string, at: Date = new Date()): Promise<number | null> {
+  const owner = await channelOwner(organizationId);
+  if (!owner) return null;
+  return termsAt((await loadAccountTerms([owner])).get(owner) ?? [], at.getTime()).feeRateBp;
+}
+
+/** The fee in basis points on a sale of `scope` by `organizationId` at `at`: the business's
+ * own terms, else the catalogue's commission in effect then. */
+export async function saleFeeBp(scope: CommissionScope, organizationId: string, at: Date = new Date()): Promise<number> {
+  return (await termsFeeBp(organizationId, at)) ?? pickEffectiveRate(await listCommissionRates(), scope, at) * 100;
+}
 
 export interface CommissionRate {
   id: string;
@@ -54,15 +109,14 @@ export function pickEffectiveRate(rates: CommissionRate[], scope: CommissionScop
 /** The one place ad-impression cost gets split into platform-fee/creator-net — called
  * once, at impression-recording time (POST /api/ads/impression), then stored on the row;
  * see computeChannelNetRevenue()'s comment on why that split is never recomputed later. */
-export async function getAdRevenueSharePct(at: Date = new Date()): Promise<number> {
-  const rates = await listCommissionRates();
-  return pickEffectiveRate(rates, "ad_revenue", at);
+export async function getAdRevenueSharePct(channelId: string, at: Date = new Date()): Promise<number> {
+  return (await saleFeeBp("ad_revenue", channelId, at)) / 100;
 }
 
 export type EntitlementKind = "buy" | "rent" | "ppv";
 export type RevenueEntryKind = EntitlementKind | "membership" | "ad" | "tip";
 
-function scopeForEntitlementKind(kind: EntitlementKind): CommissionScope {
+export function scopeForEntitlementKind(kind: EntitlementKind): CommissionScope {
   return kind === "ppv" ? "ppv" : "purchase_rental";
 }
 
@@ -81,9 +135,10 @@ function splitAtPct(amountMinor: number, pct: number): { feeMinor: number; netMi
 export async function splitVideoSale(
   kind: EntitlementKind,
   amountMinor: number,
+  organizationId: string,
   at: Date = new Date(),
 ): Promise<{ platformSharePct: number; platformFeeMinor: number; creatorNetMinor: number }> {
-  const pct = pickEffectiveRate(await listCommissionRates(), scopeForEntitlementKind(kind), at);
+  const pct = (await saleFeeBp(scopeForEntitlementKind(kind), organizationId, at)) / 100;
   const { feeMinor, netMinor } = splitAtPct(amountMinor, pct);
   return { platformSharePct: pct, platformFeeMinor: feeMinor, creatorNetMinor: netMinor };
 }
@@ -127,8 +182,9 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
     created_at: string;
     title: string;
     video_id: string;
+    platform_fee_bp: number | null;
   }>(
-    `select e.id, e.kind, e.amount_minor, e.currency, e.created_at, v.title, v.id as video_id
+    `select e.id, e.kind, e.amount_minor, e.currency, e.created_at, v.title, v.id as video_id, e.platform_fee_bp
      from entitlements e
      join videos v on v.id = e.video_id
      where v.channel_id = $1
@@ -179,7 +235,11 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
   const entries: ChannelRevenueEntry[] = [];
 
   for (const row of entitlementRows) {
-    const pct = pickEffectiveRate(rates, scopeForEntitlementKind(row.kind), new Date(row.created_at));
+    // The rate stored on the sale (its business's own terms, or the catalogue's then); older
+    // rows have none and read the catalogue's rate at their own time.
+    const pct = row.platform_fee_bp != null
+      ? row.platform_fee_bp / 100
+      : pickEffectiveRate(rates, scopeForEntitlementKind(row.kind), new Date(row.created_at));
     const { feeMinor, netMinor: rowNetMinor } = splitAtPct(row.amount_minor, pct);
     grossMinor += row.amount_minor;
     netMinor += rowNetMinor;
@@ -286,7 +346,7 @@ export async function getPlatformRevenueSummary(): Promise<PlatformRevenueSummar
     paid_minor: string;
   }>(
     `with rated as (
-       select e.amount_minor, e.created_at, coalesce(cr.platform_share_pct, 0) as pct
+       select e.amount_minor, e.created_at, coalesce(e.platform_fee_bp / 100.0, cr.platform_share_pct, 0) as pct
        from entitlements e
        left join lateral (
          select platform_share_pct from commission_rates
@@ -400,7 +460,7 @@ export interface RevenueTrendPoint {
 export async function getPlatformRevenueTrend(days = 30): Promise<RevenueTrendPoint[]> {
   const rows = await query<{ date: string; gross_minor: string; commission_minor: string }>(
     `with rated as (
-       select e.amount_minor, e.created_at, coalesce(cr.platform_share_pct, 0) as pct
+       select e.amount_minor, e.created_at, coalesce(e.platform_fee_bp / 100.0, cr.platform_share_pct, 0) as pct
        from entitlements e
        left join lateral (
          select platform_share_pct from commission_rates
