@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     template: "%s · MYHitch Nexus",
   },
   description:
-    "One platform for commercial video, films, education, live streams, corporate media, documentaries, news and creator content — with publishing, discovery, monetisation and commerce built in.",
+    "Watch films, brand videos, courses, live events, news and creator channels, or publish your own and earn. Free, with ads, Premium, or rent and buy.",
   openGraph: {
     siteName: "MYHitch Nexus",
     type: "website",

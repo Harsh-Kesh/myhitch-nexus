@@ -4,8 +4,8 @@ import { LegalDocument } from "@/components/legal/legal-document";
 import { liveDocument } from "@/lib/server/legalDocuments";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Terms of Use · MYHitch Nexus" };
+export const metadata: Metadata = { title: "Terms of use" };
 
 export default async function TermsPage() {
-  return <LegalDocument doc={await liveDocument({ type: "terms_of_use" })} fallbackTitle="Terms of Use" />;
+  return <LegalDocument doc={await liveDocument({ type: "terms_of_use" })} fallbackTitle="Terms of use" />;
 }

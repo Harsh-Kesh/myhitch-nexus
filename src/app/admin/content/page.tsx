@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import { IconExternalLink, IconVideo } from "@tabler/icons-react";
 import Link from "next/link";
 import * as React from "react";
@@ -80,7 +81,7 @@ export default function AdminContentPage() {
       cell: (row) => (
         <div className="flex flex-wrap gap-1">
           <Badge tone="neutral" size="sm">
-            {row.rights.ageRating}
+            {ageRatingLabel(row.rights.ageRating)}
           </Badge>
           {row.rights.contentLabels.map((label) => (
             <Badge key={label} tone="warning" size="sm">

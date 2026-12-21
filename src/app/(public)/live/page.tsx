@@ -44,13 +44,13 @@ export default function LivePage() {
             Live events
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-fg-muted">
-            Council meetings, keynotes, sessions, premieres and open days —
-            streamed live, then archived as replays.
+            Council meetings, keynotes, sessions, premieres and open days –
+            streamed live, then saved as replays.
           </p>
         </div>
         <Button variant="primary" href="/studio/live">
           <IconBroadcast />
-          Schedule a stream
+          Schedule a stream (for publishers)
         </Button>
       </div>
 
@@ -86,8 +86,12 @@ export default function LivePage() {
         ) : shown.length === 0 ? (
           <EmptyState
             icon={<IconCalendarEvent />}
-            title="Nothing scheduled here"
-            description="When channels you follow schedule a stream, it shows up in this tab."
+            title={tab === "all" || tab === "live" ? "Nothing live right now" : "Nothing scheduled here"}
+            description={
+              tab === "all" || tab === "live"
+                ? "Check the upcoming list, or watch a replay."
+                : "When channels you follow schedule a stream, it shows up in this tab."
+            }
             action={{ label: "Browse channels", href: "/explore" }}
           />
         ) : (

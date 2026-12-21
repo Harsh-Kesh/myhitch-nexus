@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconAlertTriangle,
   IconEye,
@@ -917,7 +918,7 @@ export default function NewCampaignPage() {
                       >
                         {(["U", "PG", "12", "15", "18"] as AgeRating[]).map((rating) => (
                           <option key={rating} value={rating}>
-                            {rating} and above
+                            {ageRatingLabel(rating)} and above
                           </option>
                         ))}
                       </Select>

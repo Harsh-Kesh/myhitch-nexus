@@ -42,9 +42,9 @@ export function accessLabel(video: Video): {
   if (accessModels.includes("buy") && buyPrice)
     return { label: `Buy ${formatCurrency(buyPrice.amount, buyPrice.currency)}`, tone: "accent" };
   if (accessModels.includes("ppv") && ppvPrice)
-    return { label: `${formatCurrency(ppvPrice.amount, ppvPrice.currency)} event`, tone: "accent" };
-  if (accessModels.includes("subscription")) return { label: "Premium", tone: "info" };
-  if (accessModels.includes("membership")) return { label: "Members", tone: "info" };
+    return { label: `${formatCurrency(ppvPrice.amount, ppvPrice.currency)} ticket`, tone: "accent" };
+  if (accessModels.includes("subscription")) return { label: "Nexus Premium", tone: "info" };
+  if (accessModels.includes("membership")) return { label: "Channel members", tone: "info" };
   if (accessModels.includes("ad-supported")) return null;
   return null;
 }

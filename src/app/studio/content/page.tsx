@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconChartBar,
   IconDots,
@@ -500,7 +501,7 @@ function EditDetailsModal({ video, onClose }: { video: Video; onClose: () => voi
             <Select id="edit-age-rating" value={ageRating} onChange={(e) => setAgeRating(e.target.value as AgeRating)}>
               {AGE_RATINGS.map((rating) => (
                 <option key={rating} value={rating}>
-                  {rating}
+                  {ageRatingLabel(rating)}
                 </option>
               ))}
             </Select>

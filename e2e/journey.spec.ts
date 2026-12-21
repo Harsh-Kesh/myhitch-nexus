@@ -31,7 +31,7 @@ test.describe("Public discovery", () => {
     await expect(
       page.getByRole("heading", { name: "Continue watching" }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Films & cinema" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Films", exact: true })).toBeVisible();
   });
 
   test("search finds a title and opens its detail page", async ({ page }) => {
@@ -55,7 +55,7 @@ test.describe("Public discovery", () => {
     await dismissDevOverlay(page);
 
     await expect(
-      page.getByRole("heading", { name: "Films & cinema", level: 1 }),
+      page.getByRole("heading", { name: "Films", level: 1, exact: true }),
     ).toBeVisible();
 
     // The count line is the observable contract for the filter panel.
@@ -113,7 +113,7 @@ test.describe("Entitlement and playback", () => {
     // in-memory mock store and discard the region we just set.
     await page.getByRole("link", { name: "Films & cinema" }).first().click();
     await expect(
-      page.getByRole("heading", { name: "Films & cinema", level: 1 }),
+      page.getByRole("heading", { name: "Films", level: 1, exact: true }),
     ).toBeVisible();
 
     await page.getByRole("link", { name: /The Saltmarsh/ }).first().click();

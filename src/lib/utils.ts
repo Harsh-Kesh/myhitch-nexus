@@ -36,13 +36,15 @@ export function formatCurrency(
   opts: { compact?: boolean } = {},
 ): string {
   const amount = amountMinor / 100;
-  return new Intl.NumberFormat("en-AU", {
+  const formatted = new Intl.NumberFormat("en-AU", {
     style: "currency",
     currency,
     notation: opts.compact ? "compact" : "standard",
     maximumFractionDigits: opts.compact ? 1 : 2,
     minimumFractionDigits: opts.compact ? 0 : 2,
   }).format(amount);
+  // en-AU writes Australian dollars as a bare "$"; say A$ so the currency is never in doubt.
+  return currency === "AUD" ? formatted.replace("$", "A$") : formatted;
 }
 
 export function formatPercent(value: number, digits = 1): string {
@@ -75,8 +77,8 @@ export function formatRuntime(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds || 0));
   const hours = Math.floor(s / 3600);
   const minutes = Math.floor((s % 3600) / 60);
-  if (hours > 0) return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
-  if (minutes > 0) return `${minutes}m`;
+  if (hours > 0) return minutes ? `${hours} hr ${minutes} min` : `${hours} hr`;
+  if (minutes > 0) return `${minutes} min`;
   return `${s}s`;
 }
 

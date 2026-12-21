@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconBadgeCc,
   IconBookmark,
@@ -561,7 +562,7 @@ export function VideoDetailClient() {
                 <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.9375rem] text-fg-muted">
                   {video.ratingCount > 0 ? (
                     <span className="inline-flex items-center gap-2.5 nx-tnum">
-                      <RatingRing rating={video.ratingAverage} size={52} />
+                      <RatingRing rating={video.ratingAverage} size={52} labelled />
                       <span>
                         <span className="block font-semibold text-fg">
                           {video.ratingAverage.toFixed(1)} of 5
@@ -595,7 +596,7 @@ export function VideoDetailClient() {
                     {CONTENT_TYPE_LABELS[video.contentType]}
                   </Badge>
                   <Badge tone="outline" size="sm">
-                    {video.rights.ageRating}
+                    {ageRatingLabel(video.rights.ageRating)}
                   </Badge>
                   {video.status !== "published" ? (
                     <StatusBadge status={video.status} size="sm" />
@@ -1439,7 +1440,7 @@ function DetailsPanel({ video }: { video: Video }) {
     ["Runtime", formatRuntime(video.durationSeconds)],
     ["Language", video.language],
     ["Country of origin", video.country],
-    ["Age rating", video.rights.ageRating],
+    ["Age rating", ageRatingLabel(video.rights.ageRating)],
     // "Available quality" (the video-bitrate ladder) and "Audio tracks" (alternate-
     // language dub tracks alongside a picture track) are both video-shaped concepts —
     // meaningless, and always empty, for kind === "audio" content, so they're omitted

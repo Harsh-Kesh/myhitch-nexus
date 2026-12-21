@@ -6,7 +6,7 @@ export default function EducationPage() {
   return (
     <BrowseView
       title="Education"
-      description="Accredited courses, open lectures, research seminars and workplace training from verified education providers."
+      description="Courses, open lectures, research seminars and workplace training from verified education providers."
       lockedContentTypes={["education"]}
     />
   );

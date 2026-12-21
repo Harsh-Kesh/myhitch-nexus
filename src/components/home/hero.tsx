@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconBookmark,
   IconBookmarkFilled,
@@ -65,7 +66,8 @@ export function Hero({
     return () => window.clearTimeout(timer);
   }, [videos.length, paused, index]);
 
-  if (loading || videos.length === 0) return <HeroSkeleton />;
+  if (loading) return <HeroSkeleton />;
+  if (videos.length === 0) return <HeroWelcome />;
 
   // The screen turns a few degrees towards the pointer.
   const lean = (event: React.PointerEvent<HTMLElement>) => {
@@ -206,11 +208,11 @@ export function Hero({
                 style={line(1)}
                 className="mt-5 flex animate-rise-in flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-fg nx-tnum sm:text-base"
               >
-                <RatingRing rating={video.ratingAverage} size={46} />
+                <RatingRing rating={video.ratingAverage} size={46} labelled />
                 <span>{video.releaseDate.slice(0, 4)}</span>
                 <span>{formatRuntime(video.durationSeconds)}</span>
                 <span className="rounded-sm border border-white/45 px-2 text-sm leading-6">
-                  {video.rights.ageRating}
+                  {ageRatingLabel(video.rights.ageRating)}
                 </span>
                 <span>{leadGenre(video) ?? CONTENT_TYPE_LABELS[video.contentType]}</span>
                 {video.pricing.sponsored ? (
@@ -340,6 +342,31 @@ export function Hero({
 }
 
 /** Same bones as the hero, so nothing jumps when the titles arrive. */
+/** Shown when nothing is featured yet: what Nexus is, and where to start. */
+function HeroWelcome() {
+  return (
+    <section className={HERO_FRAME}>
+      <div className="mx-auto max-w-[120rem] px-4 pb-24 pt-[calc(var(--nx-header-h)+3rem)] sm:px-6 sm:pb-28 lg:px-10 lg:pt-[calc(var(--nx-header-h)+6rem)]">
+        <h1 className="max-w-3xl animate-rise-in font-display text-4xl font-bold leading-[1.02] text-fg sm:text-6xl">
+          Welcome to MYHitch Nexus
+        </h1>
+        <p className="mt-5 max-w-xl animate-rise-in text-base leading-relaxed text-white/90 sm:text-lg">
+          Films, brand videos, courses and live events from independent publishers. Start watching, or publish your own.
+        </p>
+        <div className="mt-8 flex animate-rise-in flex-wrap gap-3">
+          <Button variant="primary" size="lg" href="/explore">
+            <IconPlayerPlayFilled />
+            Start watching
+          </Button>
+          <Button variant="secondary" size="lg" href="/studio/upload">
+            Publish your own
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function HeroSkeleton() {
   return (
     <div aria-hidden className={HERO_FRAME}>
