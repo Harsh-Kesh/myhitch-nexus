@@ -3,6 +3,7 @@ import { cache } from "react";
 import { channelById } from "@/lib/mock-api/data/channels";
 import { videos } from "@/lib/mock-api/data/videos";
 import { looksLikeRealId } from "@/lib/mock-api";
+import { firstSentence } from "@/lib/seo";
 import { getVideoById } from "@/lib/server/catalogue";
 import { absoluteUrl, isoDuration } from "@/lib/utils";
 import { VideoDetailClient } from "./video-client";
@@ -60,21 +61,22 @@ export async function generateMetadata({
   const video = await resolveVideoMeta(id);
   if (!video) return { title: "Video not found" };
 
-  const description =
-    video.synopsis?.slice(0, 160) || `Watch ${video.title} on MYHitch Nexus.`;
+  // "[Video title] – [Channel] · MYHitch Nexus"; the brand comes from the site's title template.
+  const title = video.channelName && video.channelName !== "MYHitch Nexus" ? `${video.title} – ${video.channelName}` : video.title;
+  const description = firstSentence(video.synopsis) || `Watch ${video.title} on MYHitch Nexus.`;
 
   return {
-    title: video.title,
+    title,
     description,
     openGraph: {
-      title: video.title,
+      title: `${title} · MYHitch Nexus`,
       description,
       type: "video.other",
       images: video.thumbnailUrl ? [{ url: video.thumbnailUrl }] : undefined,
     },
     twitter: {
       card: "summary_large_image",
-      title: video.title,
+      title: `${title} · MYHitch Nexus`,
       description,
       images: video.thumbnailUrl ? [video.thumbnailUrl] : undefined,
     },

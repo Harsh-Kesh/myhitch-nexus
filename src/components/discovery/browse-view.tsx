@@ -18,6 +18,7 @@ import { EmptyState, RailSkeleton } from "@/components/ui/empty-state";
 import { Chip, Segmented } from "@/components/ui/choice";
 import { Field, Input } from "@/components/ui/field";
 import { BrowseBanner } from "./browse-banner";
+import { ageRatingLabel } from "@/lib/age-rating";
 import { VideoGrid } from "@/components/video/rail";
 import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
 import { useCategories, useSearchVideos } from "@/lib/mock-api/hooks";
@@ -32,10 +33,10 @@ import { cn, formatNumber } from "@/lib/utils";
 
 const ACCESS_LABELS: Record<AccessModel, string> = {
   free: "Free",
-  "ad-supported": "Ad-supported",
+  "ad-supported": "Free with ads",
   rent: "Rent",
   buy: "Buy",
-  subscription: "Subscription",
+  subscription: "Nexus Premium",
   ppv: "Pay-per-view",
   membership: "Channel membership",
 };
@@ -43,10 +44,12 @@ const ACCESS_LABELS: Record<AccessModel, string> = {
 // Only the access models the current pricing model actually offers (2026-09-20) — rent/
 // buy/ppv/membership are retired, but AccessModel and ACCESS_LABELS above keep every
 // historical value so old catalogue rows still render a real label instead of "undefined".
-const FILTERABLE_ACCESS_MODELS: AccessModel[] = [
-  "free",
-  "ad-supported",
-  "subscription",
+// Each price option filters by one or more access models: "Rent or buy" covers both.
+const PRICE_OPTIONS: Array<{ label: string; models: AccessModel[] }> = [
+  { label: ACCESS_LABELS.free, models: ["free"] },
+  { label: ACCESS_LABELS["ad-supported"], models: ["ad-supported"] },
+  { label: ACCESS_LABELS.subscription, models: ["subscription"] },
+  { label: "Rent or buy", models: ["rent", "buy"] },
 ];
 
 const AGE_RATINGS: AgeRating[] = ["U", "PG", "12", "15", "18"];
@@ -248,22 +251,29 @@ export function BrowseView({
         </FilterGroup>
       ) : null}
 
-      <FilterGroup label="Access & price">
-        {FILTERABLE_ACCESS_MODELS.map((model) => (
-          <FilterChip
-            key={model}
-            active={accessModels.includes(model)}
-            onClick={() => toggle(accessModels, model, setAccessModels)}
-            count={
-              data?.facets.accessModels.find((f) => f.value === model)?.count
-            }
-          >
-            {ACCESS_LABELS[model]}
-          </FilterChip>
-        ))}
-        <FilterChip active={freeOnly} onClick={() => setFreeOnly((v) => !v)}>
-          Free to watch only
-        </FilterChip>
+      <FilterGroup label="Price">
+        {PRICE_OPTIONS.map((option) => {
+          const active = option.models.every((model) => accessModels.includes(model));
+          const counts = option.models.map(
+            (model) => data?.facets.accessModels.find((f) => f.value === model)?.count,
+          );
+          return (
+            <FilterChip
+              key={option.label}
+              active={active}
+              onClick={() =>
+                setAccessModels(
+                  active
+                    ? accessModels.filter((model) => !option.models.includes(model))
+                    : [...new Set([...accessModels, ...option.models])],
+                )
+              }
+              count={counts.some((c) => c !== undefined) ? counts.reduce<number>((a, c) => a + (c ?? 0), 0) : undefined}
+            >
+              {option.label}
+            </FilterChip>
+          );
+        })}
       </FilterGroup>
 
       <FilterGroup label="Duration">
@@ -285,7 +295,7 @@ export function BrowseView({
             active={ageRatings.includes(rating)}
             onClick={() => toggle(ageRatings, rating, setAgeRatings)}
           >
-            {rating}
+            {ageRatingLabel(rating)}
           </FilterChip>
         ))}
       </FilterGroup>

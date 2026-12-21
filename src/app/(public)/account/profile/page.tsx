@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconCheck,
   IconCrown,
@@ -662,7 +663,7 @@ export default function ProfilePage() {
             >
               {(["U", "PG", "12", "15", "18"] as AgeRating[]).map((rating) => (
                 <option key={rating} value={rating}>
-                  {rating}
+                  {ageRatingLabel(rating)}
                 </option>
               ))}
             </Select>

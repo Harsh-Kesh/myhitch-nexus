@@ -55,7 +55,7 @@ test.describe("Navigation", () => {
     // DEVELOPMENT-PLAN.md's homepage-migration entry) and correctly absent
     // for this test's signed-out guest, who has no watch history to show.
     await expect(
-      page.getByRole("heading", { name: "Films & cinema" }),
+      page.getByRole("heading", { name: "Films", exact: true }),
     ).toBeVisible();
   });
 
@@ -113,7 +113,7 @@ test.describe("Failure states", () => {
     // choice as the navigation test above, for the same reason: this guest
     // session has no "Continue watching" rail to recover.
     await expect(
-      page.getByRole("heading", { name: "Films & cinema" }),
+      page.getByRole("heading", { name: "Films", exact: true }),
     ).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Back online — content refreshed")).toBeVisible();
   });

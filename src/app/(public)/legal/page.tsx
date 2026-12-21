@@ -1,11 +1,11 @@
 // Every legal document in force on Nexus (the live versions NexBoard sent), linked from sign-up.
-import type { Metadata } from "next";
 import Link from "next/link";
 import { liveVersions } from "@/lib/server/legalDocuments";
 import { PAGES, pagePath } from "@/lib/nexboard/legalRules";
+import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Legal · MYHitch Nexus" };
+export const metadata = pageMetadata("legal");
 
 export default async function LegalIndexPage() {
   const live = await liveVersions();

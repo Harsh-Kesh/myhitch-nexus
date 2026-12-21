@@ -4,8 +4,8 @@ import { LegalDocument } from "@/components/legal/legal-document";
 import { liveDocument } from "@/lib/server/legalDocuments";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Privacy Policy · MYHitch Nexus" };
+export const metadata: Metadata = { title: "Privacy policy" };
 
 export default async function PrivacyPage() {
-  return <LegalDocument doc={await liveDocument({ type: "privacy_policy" })} fallbackTitle="Privacy Policy" />;
+  return <LegalDocument doc={await liveDocument({ type: "privacy_policy" })} fallbackTitle="Privacy policy" />;
 }

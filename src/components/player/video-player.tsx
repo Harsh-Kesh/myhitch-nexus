@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconAlertTriangle,
   IconClock,
@@ -304,7 +305,7 @@ export function VideoPlayer({
         title="Age-restricted content"
         description={
           <>
-            This title is rated <strong className="text-fg">{video.rights.ageRating}</strong>,
+            This title is rated <strong className="text-fg">{ageRatingLabel(video.rights.ageRating)}</strong>,
             which exceeds the maximum age rating permitted for this viewer profile.
           </>
         }

@@ -6,7 +6,7 @@ export default function EntertainmentPage() {
   return (
     <BrowseView
       title="Entertainment"
-      description="Series, seasons, music sessions and recorded performance."
+      description="Series, music sessions and recorded performances."
       lockedContentTypes={["entertainment"]}
       layout="poster"
     />

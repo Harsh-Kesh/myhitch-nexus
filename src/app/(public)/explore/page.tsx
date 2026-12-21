@@ -115,7 +115,7 @@ export default function ExplorePage() {
     <div>
       <BrowseView
         title="Everything on Nexus"
-        description="Filter the whole catalogue by type, category, access model, language, age rating and release year."
+        description="Filter every video by type, category, price, language, age rating and release year."
         layout="poster"
       />
 

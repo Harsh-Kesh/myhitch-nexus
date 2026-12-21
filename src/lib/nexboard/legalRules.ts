@@ -35,9 +35,9 @@ export type VersionRow = {
 
 /** The pages Nexus had a place for before NexBoard sent anything (the footer links them). */
 export const PAGES: Record<string, { path: string; title: string }> = {
-  terms_of_use: { path: "/terms/", title: "Terms of Use" },
-  privacy_policy: { path: "/privacy/", title: "Privacy Policy" },
-  community_guidelines: { path: "/community-guidelines/", title: "Community Guidelines" },
+  terms_of_use: { path: "/terms/", title: "Terms of use" },
+  privacy_policy: { path: "/privacy/", title: "Privacy policy" },
+  community_guidelines: { path: "/community-guidelines/", title: "Community guidelines" },
 };
 
 /** The site path a document is shown at, or null when Nexus doesn't show it. */

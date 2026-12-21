@@ -5,8 +5,8 @@ import { BrowseView } from "@/components/discovery/browse-view";
 export default function FilmsPage() {
   return (
     <BrowseView
-      title="Films & cinema"
-      description="Features, shorts and restorations from independent studios and distributors. Watch what is included with Premium."
+      title="Films"
+      description="Rent, buy or stream features, shorts and restored classics from independent studios and distributors. Some titles are included with Nexus Premium."
       lockedContentTypes={["film"]}
       layout="poster"
     />

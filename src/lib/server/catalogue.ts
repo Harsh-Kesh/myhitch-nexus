@@ -571,8 +571,8 @@ export async function getFeaturedRails(accountId: string | null, profileId: stri
     },
     {
       id: "rail_films",
-      title: "Films & cinema",
-      subtitle: "Watch with Premium",
+      title: "Films",
+      subtitle: "Included with Nexus Premium",
       href: "/films",
       kind: "poster",
       videos: films,
@@ -590,8 +590,8 @@ export async function getFeaturedRails(accountId: string | null, profileId: stri
       : []),
     {
       id: "rail_commercial",
-      title: "Commercial & brand",
-      subtitle: "Launch films, brand documentaries and product work",
+      title: "Brand films",
+      subtitle: "Launch films, brand documentaries and product videos from the businesses that made them",
       href: "/commercial",
       kind: "wide",
       videos: commercial,
@@ -599,7 +599,7 @@ export async function getFeaturedRails(accountId: string | null, profileId: stri
     {
       id: "rail_recommended",
       title: "Recommended for you",
-      subtitle: "Based on what you have watched",
+      subtitle: "Based on what you’ve watched",
       href: "/explore",
       kind: "wide",
       videos: recommended,
@@ -607,7 +607,7 @@ export async function getFeaturedRails(accountId: string | null, profileId: stri
     {
       id: "rail_education",
       title: "Education",
-      subtitle: "Accredited courses, lectures and workplace training",
+      subtitle: "Courses, lectures and workplace training from verified providers",
       href: "/education",
       kind: "wide",
       videos: education,
@@ -629,15 +629,15 @@ export async function getFeaturedRails(accountId: string | null, profileId: stri
     },
     {
       id: "rail_creators",
-      title: "Creator uploads",
+      title: "From creators",
       href: "/explore?type=user-generated",
       kind: "wide",
       videos: creators,
     },
     {
       id: "rail_public",
-      title: "Public, community & impact",
-      subtitle: "Government, non-profit and tourism channels",
+      title: "Community and public",
+      subtitle: "Councils, charities and tourism channels",
       href: "/explore?type=government",
       kind: "wide",
       videos: [...government, ...nonprofit, ...tourism],

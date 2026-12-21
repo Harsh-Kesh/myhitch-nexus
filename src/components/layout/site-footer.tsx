@@ -59,11 +59,10 @@ export function SiteFooter() {
             <Link href="/" className="flex items-center gap-2" aria-label="MYHitch Nexus Home">
               <NexusMark className="h-20 w-auto" />
             </Link>
-            <p className="mt-5 font-display text-lg font-semibold text-fg">Where Vision Meets Opportunity</p>
+            <p className="mt-5 font-display text-lg font-semibold text-fg">Watch, publish and earn in one place</p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-fg-muted">
-              Commercial video, film, education, live, news and creator content in
-              one ecosystem — with publishing, discovery, monetisation and commerce
-              built in.
+              Films, brand videos, courses, live events, news and creator channels –
+              with the tools to publish, find an audience and earn.
             </p>
           </div>
 

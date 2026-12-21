@@ -1,5 +1,6 @@
 "use client";
 
+import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -1214,7 +1215,7 @@ export default function UploadPage() {
                           >
                             {(["U", "PG", "12", "15", "18"] as AgeRating[]).map((rating) => (
                               <option key={rating} value={rating}>
-                                {rating}
+                                {ageRatingLabel(rating)}
                               </option>
                             ))}
                           </Select>
@@ -1672,7 +1673,7 @@ function BulkImportPanel({ channelId, isRealChannel }: { channelId: string; isRe
       key: "rating",
       header: "Rating",
       secondary: true,
-      cell: (row) => <Badge tone="outline" size="sm">{row.ageRating}</Badge>,
+      cell: (row) => <Badge tone="outline" size="sm">{ageRatingLabel(row.ageRating)}</Badge>,
     },
     {
       key: "access",
