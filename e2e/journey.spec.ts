@@ -66,7 +66,7 @@ test.describe("Public discovery", () => {
 });
 
 test.describe("Entitlement and playback", () => {
-  test("a paid title shows the paywall, then plays once purchased", async ({
+  test("a paid title shows the paywall and offers the plans", async ({
     page,
   }) => {
     // Paper Kingdom is rent/buy only and the seeded rental for it has expired,
@@ -86,35 +86,20 @@ test.describe("Entitlement and playback", () => {
       page.getByRole("dialog").getByText(/Get access to/),
     ).toBeVisible();
 
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Select" })
-      .first()
-      .click();
-
-    // Entitlement granted → the player replaces the paywall.
-    await expect(page.getByRole("button", { name: "Play" }).first()).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(page.getByText(/Rented|Owned|Unlocked|Included with Premium/).first()).toBeVisible();
+    // Choosing one leaves for Stripe's own checkout page, so this stops here.
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: "Select" }).first(),
+    ).toBeVisible();
   });
 
   test("geo-restricted content is blocked when the region changes", async ({
     page,
   }) => {
-    await page.goto("/account/settings");
+    // The Saltmarsh blocks US/CA in its rights schedule. The server decides from the
+    // country Cloudflare stamps on the request, so send that header.
+    await page.setExtraHTTPHeaders({ "cf-ipcountry": "US" });
+    await page.goto("/search?q=saltmarsh");
     await dismissDevOverlay(page);
-
-    // The Saltmarsh blocks US/CA in its rights schedule.
-    await page.getByLabel("Simulated request country").selectOption("US");
-    await expect(page.getByText("Region set to US")).toBeVisible();
-
-    // Navigate by clicking, not page.goto(): a full page load would reseed the
-    // in-memory mock store and discard the region we just set.
-    await page.getByRole("link", { name: "Films & cinema" }).first().click();
-    await expect(
-      page.getByRole("heading", { name: "Films", level: 1, exact: true }),
-    ).toBeVisible();
 
     await page.getByRole("link", { name: /The Saltmarsh/ }).first().click();
 
@@ -136,7 +121,7 @@ test.describe("Social", () => {
 
     const body = `Playwright smoke comment ${Date.now()}`;
     await page.getByPlaceholder("Add a comment…").fill(body);
-    await page.getByRole("button", { name: "Comment" }).click();
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
 
     await expect(page.getByText("Comment posted")).toBeVisible();
     await expect(page.getByText(body)).toBeVisible();
@@ -147,15 +132,13 @@ test.describe("Creator Studio", () => {
   test("the upload wizard publishes a video and it appears in Content", async ({
     page,
   }) => {
+    test.skip(!process.env.SUPABASE_SECRET_KEY, "needs file storage (SUPABASE_SECRET_KEY)");
+    test.setTimeout(120_000);
     await page.goto("/studio/upload");
     await dismissDevOverlay(page);
 
-    // 1 — upload (mock transfer, includes a deliberate chunk-17 failure)
-    await page.getByRole("button", { name: "Use a sample file" }).click();
-
-    const retry = page.getByRole("button", { name: /Retry from chunk/ });
-    await expect(retry).toBeVisible({ timeout: 30_000 });
-    await retry.click();
+    // 1 — upload a real file
+    await page.getByLabel("Upload video file").setInputFiles("public/media/sample-1.mp4");
 
     await expect(page.getByText("Transfer finished.")).toBeVisible({
       timeout: 60_000,
@@ -176,8 +159,8 @@ test.describe("Creator Studio", () => {
 
     // 3 — thumbnails
     await page
-      .getByRole("button", { name: /Auto suggestion 1/ })
-      .click({ timeout: 20_000 });
+      .getByLabel("Upload a thumbnail")
+      .setInputFiles("public/images/heroes/vid_ledger_water.jpg");
     await page.getByRole("button", { name: "Continue" }).click();
 
     // 4 — captions (defaults are valid)
@@ -316,57 +299,31 @@ test.describe("Admin", () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test("organisation verification updates the timeline", async ({ page, request }) => {
-    // Same real-data gap as the moderation test above: /admin/organisations only lists
-    // organisations that have actually submitted real verification, and Mara's own
-    // real channel hasn't. Seed one with a throwaway business account via a separate,
-    // page-independent request context (its own cookie jar) so this never touches
-    // Mara's own session or her real channel's verification status.
-    const email = `pw-org-fixture-${Date.now()}@example.com`;
+  test("a business that signs up with an ABN is listed as verified", async ({ page, request }) => {
+    // Businesses are verified from their ABN at sign-up, so there is no Verify button to
+    // press. A separate request context keeps this off the signed-in admin's session.
+    const stamp = Date.now();
+    const email = `pw-org-fixture-${stamp}@example.com`;
+    const orgName = `Playwright Org Fixture ${stamp}`;
     try {
-      await request.post("/api/auth/register/", {
+      const signUp = await request.post("/api/auth/register/", {
         data: {
           name: "Playwright Org Fixture",
+          orgName,
           email,
           password: "password123",
           role: "business",
+          abn: "51824753556",
           acceptedTerms: true,
         },
       });
-      const me = await request.get("/api/auth/me/");
-      const { account } = (await me.json()) as { account: { channelId: string } };
-      await request.patch("/api/studio/organization/verification/", {
-        data: {
-          organizationId: account.channelId,
-          legalEntityName: "Playwright Fixture Pty Ltd",
-          abn: "51824753556",
-          contactFullName: "Fixture Contact",
-          contactEmail: "fixture@example.com",
-          authorisedPersonName: "Fixture Contact",
-          informationAccurate: true,
-          authorityConfirmed: true,
-          termsAccepted: true,
-          privacyAccepted: true,
-        },
-      });
-      const submitRes = await request.post("/api/studio/organization/verification/submit/", {
-        data: { organizationId: account.channelId },
-      });
-      expect(submitRes.ok()).toBe(true);
+      expect(signUp.ok()).toBe(true);
 
       await page.goto("/admin/organisations");
       await dismissDevOverlay(page);
 
-      await page.getByRole("tab", { name: /Pending/ }).click();
-      await page.getByRole("button", { name: "Verify" }).first().click();
-
-      const dialog = page.getByRole("dialog");
-      await dialog
-        .getByLabel("Reason")
-        .fill("Registration confirmed against the public register.");
-      await dialog.getByRole("button", { name: "Verify" }).click();
-
-      await expect(page.getByText("Organisation verified")).toBeVisible({
+      await page.getByRole("tab", { name: /Verified/ }).click();
+      await expect(page.getByRole("heading", { name: new RegExp(orgName) })).toBeVisible({
         timeout: 15_000,
       });
     } finally {

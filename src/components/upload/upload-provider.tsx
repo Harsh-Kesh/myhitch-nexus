@@ -6,7 +6,7 @@ import {
   IconCloudUpload,
   IconX,
 } from "@tabler/icons-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,7 @@ const DEFAULT_DRAFT_DATA: UploadDraftData = {
   title: "",
   description: "",
   category: "general",
-  contentType: "creator",
+  contentType: "user-generated",
   accessModel: "free",
   kind: "video",
   tags: [],
@@ -98,6 +98,8 @@ export const useUploadContext = () => React.useContext(UploadContext);
 
 export function UploadProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  // The upload page shows this progress itself, and the box covered its Continue button.
+  const onUploadPage = usePathname().startsWith("/studio/upload");
   const { toast } = useToast();
   const { data: currentUser } = useCurrentUser();
   const currentUserIdRef = React.useRef(currentUser?.id);
@@ -195,6 +197,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         draftData: {
           ...DEFAULT_DRAFT_DATA,
           title: autoTitle,
+          contentType: file.kind === "audio" ? "music" : "user-generated",
           kind: file.kind ?? "video",
         },
       };
@@ -288,7 +291,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Floating Background Upload Progress Widget */}
-      {activeUpload && !widgetDismissed && activeUpload.phase !== "idle" && (!activeUpload.accountId || activeUpload.accountId === currentUser?.id) ? (
+      {activeUpload && !widgetDismissed && !onUploadPage && activeUpload.phase !== "idle" && (!activeUpload.accountId || activeUpload.accountId === currentUser?.id) ? (
         <div className="fixed bottom-[calc(var(--nx-dock-h)+1.25rem)] right-5 z-[99] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2 rounded-xl border border-border bg-surface-2/95 p-3.5 shadow-2xl backdrop-blur-md transition-all animate-slide-up">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">

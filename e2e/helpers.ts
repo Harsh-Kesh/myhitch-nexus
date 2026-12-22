@@ -11,14 +11,15 @@ export async function dismissDevOverlay(page: Page) {
 }
 
 /**
- * Signs in as the seeded demo viewer. The login form ships with valid
- * defaults (see src/app/auth/login/password/page.tsx), so submitting it as-is is
- * enough — most of the app now redirects guests to /auth/login (the MYHitch portal launcher) (Studio,
+ * Signs in as the demo account from scripts/seed-demo-account.mjs, which only
+ * exists on local databases — most of the app now redirects guests to /auth/login (the MYHitch portal launcher) (Studio,
  * Admin, Business, Account and individual video pages), so tests that touch
  * those areas need a real session first.
  */
 export async function login(page: Page) {
   await page.goto("/auth/login/password/");
+  await page.getByLabel("Email address").fill("mara@marasolace.example");
+  await page.locator("#password").fill("prototype");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.includes("/auth/login"));
 }
