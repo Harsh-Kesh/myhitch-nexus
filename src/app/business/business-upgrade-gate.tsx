@@ -19,7 +19,7 @@ export function BusinessUpgradeGate() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-fg-muted">
           Business Studio — verified channel, commercial campaigns, product links, lead
-          generation and analytics — is part of the Nexus Business plan ({formatAud(PLAN_CATALOG.business.prices.month!)}/month or
+          generation and analytics — is part of the Nexus Business plan ({formatAud(PLAN_CATALOG.business.prices.month!)}/month or{" "}
           {formatAud(PLAN_CATALOG.business.prices.year!)}/year). Subscribe to unlock it.
         </p>
         <div className="mt-5 flex justify-center gap-2">
