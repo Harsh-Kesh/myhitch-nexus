@@ -22,7 +22,7 @@ import {
   useSubscriptions,
   useUpdateUser,
 } from "@/lib/mock-api/hooks";
-import { PLAN_CATALOG, PLAN_TEXT } from "@/lib/planCatalog";
+import { formatAud, PLAN_CATALOG, PLAN_TEXT, yearlySavingPercent } from "@/lib/planCatalog";
 
 type PlanId = "premium" | "family" | "business";
 type Interval = "month" | "year";
@@ -58,7 +58,7 @@ const PLANS: PlanDef[] = [
     name: PLAN_TEXT.premium.name,
     tagline: PLAN_TEXT.premium.tagline,
     price: { month: PLAN_CATALOG.premium.prices.month!, year: PLAN_CATALOG.premium.prices.year! },
-    priceNote: "save 17% yearly",
+    priceNote: `save ${yearlySavingPercent("premium")}% yearly`,
     benefits: PLAN_TEXT.premium.benefits,
     cta: "Start Premium",
     tone: "accent",
@@ -91,7 +91,7 @@ const PLANS: PlanDef[] = [
     name: PLAN_TEXT.business.name,
     tagline: PLAN_TEXT.business.tagline,
     price: { month: PLAN_CATALOG.business.prices.month!, year: PLAN_CATALOG.business.prices.year! },
-    priceNote: "save 17% yearly",
+    priceNote: `save ${yearlySavingPercent("business")}% yearly`,
     benefits: PLAN_TEXT.business.benefits,
     cta: "Grow Your Business",
     tone: "orange",
@@ -118,9 +118,11 @@ const TONE_CLASSES: Record<PlanDef["tone"], string> = {
   dark: "border-fg/30",
 };
 
-function formatAud(minor: number): string {
-  return `$${(minor / 100).toFixed(minor % 100 === 0 ? 0 : 2)}`;
-}
+// The yearly toggle covers Premium and Business; say "up to" if their savings differ.
+const YEARLY_SAVINGS = [yearlySavingPercent("premium"), yearlySavingPercent("business")];
+const YEARLY_SAVE_LABEL = `save ${
+  Math.min(...YEARLY_SAVINGS) === Math.max(...YEARLY_SAVINGS) ? "" : "up to "
+}${Math.max(...YEARLY_SAVINGS)}%`;
 
 export function PlansClient() {
   const { data: currentUser } = useCurrentUser();
@@ -301,7 +303,7 @@ export function PlansClient() {
               interval === "year" ? "bg-accent text-accent-fg" : "text-fg-muted"
             }`}
           >
-            Yearly <span className="text-xs opacity-80">(save 17%)</span>
+            Yearly <span className="text-xs opacity-80">({YEARLY_SAVE_LABEL})</span>
           </button>
         </div>
       </div>

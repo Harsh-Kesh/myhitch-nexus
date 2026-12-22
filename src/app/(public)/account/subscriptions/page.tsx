@@ -14,6 +14,7 @@ import { looksLikeRealId } from "@/lib/mock-api";
 import { useCancelSubscription, useChannel, useCurrentUser, useResumeSubscription, useSubscriptions } from "@/lib/mock-api/hooks";
 import type { Subscription } from "@/lib/mock-api/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { PLAN_CATALOG } from "@/lib/planCatalog";
 
 const STATUS_TONE: Record<Subscription["status"], "published" | "archived" | "danger"> = {
   active: "published",
@@ -106,7 +107,7 @@ export default function SubscriptionsPage() {
       return {
         name: "Nexus Business Plan",
         interval: "monthly" as const,
-        amount: 2900,
+        amount: PLAN_CATALOG.business.prices.month!,
         currency: "AUD",
         renewsAt: null,
         benefits: [
