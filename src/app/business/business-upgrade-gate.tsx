@@ -1,5 +1,6 @@
 import { IconBriefcase } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
+import { formatAud, PLAN_CATALOG } from "@/lib/planCatalog";
 
 /** Shown instead of Business Studio when a business/advertiser-role account has no
  * active Nexus Business subscription — the role itself is still free to hold (it's what
@@ -18,8 +19,8 @@ export function BusinessUpgradeGate() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-fg-muted">
           Business Studio — verified channel, commercial campaigns, product links, lead
-          generation and analytics — is part of the Nexus Business plan ($29/month or
-          $290/year). Subscribe to unlock it.
+          generation and analytics — is part of the Nexus Business plan ({formatAud(PLAN_CATALOG.business.prices.month!)}/month or{" "}
+          {formatAud(PLAN_CATALOG.business.prices.year!)}/year). Subscribe to unlock it.
         </p>
         <div className="mt-5 flex justify-center gap-2">
           <Button variant="primary" href="/plans">

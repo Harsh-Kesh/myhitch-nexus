@@ -77,6 +77,7 @@ import {
 } from "@/lib/mock-api/hooks";
 import { useChannel } from "@/lib/mock-api/hooks";
 import type { Video } from "@/lib/mock-api/types";
+import { formatAud, PLAN_CATALOG } from "@/lib/planCatalog";
 import {
   cn,
   compactNumber,
@@ -1112,7 +1113,7 @@ export function VideoDetailClient() {
         title={pendingPlanChange ? `Switch to ${pendingPlanChange === "family" ? "Nexus Family" : "Nexus Premium"}?` : ""}
         description={
           pendingPlanChange
-            ? `Switching to ${pendingPlanChange === "family" ? "Nexus Family ($14.99/month)" : "Nexus Premium ($9.99/month)"} charges or credits a prorated amount immediately, based on time left in your current billing period — it does not start a second, separate subscription.`
+            ? `Switching to ${pendingPlanChange === "family" ? `Nexus Family (${formatAud(PLAN_CATALOG.family.prices.month!)}/month)` : `Nexus Premium (${formatAud(PLAN_CATALOG.premium.prices.month!)}/month)`} charges or credits a prorated amount immediately, based on time left in your current billing period — it does not start a second, separate subscription.`
             : undefined
         }
         confirmLabel="Switch & confirm"
@@ -1537,7 +1538,7 @@ function PurchaseModal({
           <OfferRow
             title="Nexus Premium"
           description="All videos, music & live streams, ad-free, plus the rest of the included catalogue."
-          price="$9.99 / month"
+          price={`${formatAud(PLAN_CATALOG.premium.prices.month!)} / month`}
           icon={<IconStarFilled />}
           loading={loading}
           onSelect={() => onSubscribe("premium")}
@@ -1546,7 +1547,7 @@ function PurchaseModal({
         <OfferRow
           title="Nexus Family"
           description="All Premium benefits across up to 5 profiles, with parental controls."
-          price="$14.99 / month"
+          price={`${formatAud(PLAN_CATALOG.family.prices.month!)} / month`}
           icon={<IconStar />}
           loading={loading}
           onSelect={() => onSubscribe("family")}
