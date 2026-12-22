@@ -10,7 +10,7 @@ import {
   copyrightMatter, documentsOf, handTyped, listed, matterItem, noticeDue, noticeEmail, noticeLate, noticeRecipients, pagePath, parseDecision,
   parseDocument, reportMatter, runNotices, statusOf,
 } from "../src/lib/nexboard/legalRules.ts";
-import { PLAN_CATALOG, PLAN_TEXT, TIP_PLATFORM_FEE_BP } from "../src/lib/planCatalog.ts";
+import { formatAud, PLAN_CATALOG, PLAN_TEXT, TIP_PLATFORM_FEE_BP, yearlySavingPercent } from "../src/lib/planCatalog.ts";
 import { countryOf, countsData, isTestOrStaffEmail, MEASURES, parseRange } from "../src/lib/nexboard/countRules.ts";
 import { adjustedCents, businessAccount, parseTerms, refusalOf, termsAt, termsNoticeMail } from "../src/lib/nexboard/termsRules.ts";
 import { registerHooks } from "node:module";
@@ -441,4 +441,12 @@ test("terms requests: bad bodies are 400s, wrong values refused with the standar
   const mail = termsNoticeMail(t({ subscriptionAdjustBp: 1000, effectiveUntil: "2027-12-31T13:00:00Z" }), "2027-02-01T00:00:00Z");
   assert.match(mail.text, /10% more/);
   assert.match(mail.text, /1 January 2028/);
+});
+
+test("customer price text follows PLAN_CATALOG: yearly saving in whole percent, prices as $", () => {
+  assert.equal(yearlySavingPercent("premium"), 17); // 9900 vs 12 x 999
+  assert.equal(yearlySavingPercent("business"), 17); // 29000 vs 12 x 2900
+  assert.equal(yearlySavingPercent("family"), 0); // month-only
+  assert.equal(formatAud(1499), "$14.99");
+  assert.equal(formatAud(29000), "$290");
 });

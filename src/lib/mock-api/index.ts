@@ -9,6 +9,7 @@
    signatures and return types are the contract.
    ========================================================================= */
 
+import { PLAN_CATALOG } from "@/lib/planCatalog";
 import { pickGradient, sleep } from "@/lib/utils";
 import { buildAdminTrend, buildCampaignSeries, buildCreatorAnalytics, buildRevenueSummary } from "./data/analytics";
 import { NOW, daysAhead } from "./data/videos";
@@ -689,12 +690,6 @@ export async function getEntitlement(
  * real channel's id) both redirect to a real Stripe Checkout session; a mock channelId
  * (or a fully mock account) falls through to the simulated subscription below — a real
  * subscription signup has no synchronous "subscribed" the way the mock always did. */
-const MOCK_PLAN_PRICE: Record<"premium" | "family" | "business", { month: number; year?: number }> = {
-  premium: { month: 999, year: 9900 },
-  family: { month: 1499 },
-  business: { month: 2900, year: 29000 },
-};
-
 /** Channel memberships are retired — see subscriptions.ts's header comment — so this now
  * only ever starts one of the three paid platform plans. `interval` defaults to monthly;
  * Family has no yearly option in the pricing model, same restriction the real checkout
@@ -705,7 +700,7 @@ function buildSubscriptionSnapshot(
   renewsAt: string,
 ): Subscription {
   const display = PLAN_DISPLAY[plan];
-  const amount = MOCK_PLAN_PRICE[plan][interval] ?? MOCK_PLAN_PRICE[plan].month;
+  const amount = PLAN_CATALOG[plan].prices[interval] ?? PLAN_CATALOG[plan].prices.month!;
   return {
     id: nextId("sub"),
     name: display.name,

@@ -50,6 +50,18 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
   },
 };
 
+/** A plan price as customers read it: 999 → "$9.99", 2900 → "$29". */
+export function formatAud(minor: number): string {
+  return `$${(minor / 100).toFixed(minor % 100 === 0 ? 0 : 2)}`;
+}
+
+/** Whole-percent saving of the yearly price over 12 monthly payments (0 if the plan has
+ * no yearly price), so "save N%" text follows PLAN_CATALOG. */
+export function yearlySavingPercent(plan: PlanId): number {
+  const { month, year } = PLAN_CATALOG[plan].prices;
+  return month && year ? Math.round((1 - year / (month * 12)) * 100) : 0;
+}
+
 /** Every plan on the pricing page, as customers read it. Free and Creator cost nothing
  * and so have no PLAN_CATALOG entry. */
 export type ShownPlanId = "free" | "premium" | "family" | "creator" | "business" | "enterprise";
