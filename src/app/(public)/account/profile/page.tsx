@@ -29,6 +29,7 @@ import {
 } from "@/lib/mock-api/hooks";
 import type { AgeRating, ViewerProfile } from "@/lib/mock-api/types";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { formatAud, PLAN_CATALOG } from "@/lib/planCatalog";
 
 const GRADIENTS: Array<[string, string]> = [
   ["#5B8DEF", "#243F80"],
@@ -130,7 +131,7 @@ export default function ProfilePage() {
       return {
         name: "Nexus Business Plan",
         interval: "monthly" as const,
-        amount: 2900,
+        amount: PLAN_CATALOG.business.prices.month!,
         currency: "AUD",
         renewsAt: null,
         benefits: [
@@ -726,7 +727,7 @@ export default function ProfilePage() {
             <div>
               <p className="font-semibold text-fg">Multi-Profile Household Switching</p>
               <p className="mt-1 text-sm text-fg-muted leading-relaxed">
-                Adding additional household profiles (up to 5 individual viewer profiles with independent age ratings, Kids Mode, and PIN controls) is exclusive to the <strong>Nexus Family Plan ($14.99/mo)</strong>.
+                Adding additional household profiles (up to 5 individual viewer profiles with independent age ratings, Kids Mode, and PIN controls) is exclusive to the <strong>Nexus Family Plan ({formatAud(PLAN_CATALOG.family.prices.month!)}/mo)</strong>.
               </p>
             </div>
           </div>
@@ -736,7 +737,7 @@ export default function ProfilePage() {
               Maybe Later
             </Button>
             <Button variant="primary" href="/plans">
-              Upgrade to Family Plan — $14.99/mo
+              Upgrade to Family Plan — {formatAud(PLAN_CATALOG.family.prices.month!)}/mo
             </Button>
           </div>
         </div>
