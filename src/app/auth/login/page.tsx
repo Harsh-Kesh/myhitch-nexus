@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { NexusMark } from "@/components/layout/logo";
 import { beginPortalState, safeNextPath } from "@/lib/portalSsoState";
+import PasswordLoginPage from "./password/page";
 
 const PORTAL = process.env.NEXT_PUBLIC_PORTAL_URL; // literal reference so Next.js inlines it
 
@@ -15,14 +16,18 @@ const PORTAL = process.env.NEXT_PUBLIC_PORTAL_URL; // literal reference so Next.
  * ticket. Forwards no other query parameter to the portal except mode=signup.
  *
  * The old email/password form lives on at /auth/login/password/ for existing Nexus-only
- * accounts.
+ * accounts. A site with no portal address set shows that form here instead.
  */
-export default function PortalLoginPage() {
+export default function LoginPage() {
+  return PORTAL ? <PortalLauncher portal={PORTAL} /> : <PasswordLoginPage />;
+}
+
+function PortalLauncher({ portal }: { portal: string }) {
   const started = useRef(false); // React Strict Mode runs effects twice in dev
-  const [error, setError] = useState(PORTAL ? "" : "MYHitch sign-in isn't configured yet.");
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    if (started.current || !PORTAL) return;
+    if (started.current) return;
     started.current = true;
 
     const params = new URLSearchParams(window.location.search);
@@ -34,13 +39,13 @@ export default function PortalLoginPage() {
         setError("Your browser blocked secure sign-in storage. Enable site data and try again.");
         return;
       }
-      const target = new URL("/api/sso/nexus", PORTAL);
+      const target = new URL("/api/sso/nexus", portal);
       target.searchParams.set("state", begun.state);
       if (begun.challenge) target.searchParams.set("code_challenge", begun.challenge);
       if (params.get("mode") === "signup") target.searchParams.set("mode", "signup");
       window.location.replace(target.toString());
     });
-  }, []);
+  }, [portal]);
 
   return (
     <div>
