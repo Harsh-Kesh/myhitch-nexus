@@ -27,6 +27,8 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+const PORTAL = process.env.NEXT_PUBLIC_PORTAL_URL; // literal reference so Next.js inlines it
+
 /** Email/password sign-in for existing Nexus-only accounts. The default sign-in is
  * /auth/login/, which goes through the MYHitch Business portal. */
 export default function PasswordLoginPage() {
@@ -91,11 +93,13 @@ export default function PasswordLoginPage() {
         </Link>
       </p>
 
-      <Button variant="primary" block href="/auth/login/" className="mt-6">
-        Sign in with MYHitch Business
-      </Button>
+      {PORTAL && (
+        <Button variant="primary" block href="/auth/login/" className="mt-6">
+          Sign in with MYHitch Business
+        </Button>
+      )}
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className={`${PORTAL ? "mt-2" : "mt-6"} grid gap-2 sm:grid-cols-2`}>
         <GoogleSignInButton />
         <Button
           variant="secondary"
