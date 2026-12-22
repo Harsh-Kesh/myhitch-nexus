@@ -145,19 +145,26 @@ export default function UploadPage() {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   // Restore background upload session & step draft data
+  const filledFromUploadRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!activeUpload) return;
 
     if (activeUpload.step !== undefined) setStep(activeUpload.step);
     if (activeUpload.furthestStep !== undefined) setFurthest(activeUpload.furthestStep);
 
-    const d = activeUpload.draftData;
-    if (d.title) setTitle(d.title);
-    if (d.description) setDescription(d.description);
-    if (d.contentType) setContentType(d.contentType as ContentType);
-    if (d.accessModel) setIsRentBuyActive(d.accessModel === "rent" || d.accessModel === "buy");
-    if (d.tags && d.tags.length > 0) setTags(d.tags);
-    if (d.kind) setKind(d.kind);
+    // Fill the form once per upload. This runs again on every progress tick, and used to
+    // put the file name back over whatever title had been typed.
+    if (filledFromUploadRef.current !== activeUpload.id) {
+      filledFromUploadRef.current = activeUpload.id;
+      const d = activeUpload.draftData;
+      if (d.title) setTitle(d.title);
+      if (d.description) setDescription(d.description);
+      // Drafts saved before this fix hold "creator", which isn't a content type.
+      if (d.contentType in CONTENT_TYPE_LABELS) setContentType(d.contentType as ContentType);
+      if (d.accessModel) setIsRentBuyActive(d.accessModel === "rent" || d.accessModel === "buy");
+      if (d.tags && d.tags.length > 0) setTags(d.tags);
+      if (d.kind) setKind(d.kind);
+    }
 
     const bytes = Math.round((activeUpload.progress / 100) * activeUpload.fileSize);
     setSession((current) => {

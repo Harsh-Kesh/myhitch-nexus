@@ -140,10 +140,12 @@ test.describe("Authorization matrix — admin routes, no tier scoping", () => {
       expect(res.status()).toBe(403);
     });
 
+    // Admin data has been super-admin only since 2026-09-29 (commit 53e50c5).
     for (const tier of ADMIN_TIERS) {
-      test(`GET ${path} — ${tier} is allowed`, async () => {
+      const allowed = tier === "superAdmin";
+      test(`GET ${path} — ${tier} is ${allowed ? "allowed" : "denied"}`, async () => {
         const res = await tierContext[tier]().get(path);
-        expect(res.ok()).toBeTruthy();
+        expect(res.status()).toBe(allowed ? 200 : 403);
       });
     }
   }
@@ -155,8 +157,8 @@ test.describe("Authorization matrix — scoped admin tiers (ROLE-8/9/10)", () =>
   // "some admin can, nobody else can," the flat check this replaced could never fail this
   // way even when broken.
   const MATRIX: Array<{ method: "GET" | "POST"; path: string; allow: (typeof ADMIN_TIERS)[number][] }> = [
-    { method: "GET", path: "/api/admin/moderation/", allow: ["moderator", "superAdmin"] },
-    { method: "GET", path: "/api/admin/organisations/", allow: ["moderator", "superAdmin"] },
+    { method: "GET", path: "/api/admin/moderation/", allow: ["superAdmin"] },
+    { method: "GET", path: "/api/admin/organisations/", allow: ["superAdmin"] },
     { method: "GET", path: "/api/admin/users/", allow: ["superAdmin"] },
     { method: "GET", path: "/api/admin/commissions/", allow: ["superAdmin"] },
   ];

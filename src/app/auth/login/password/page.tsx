@@ -40,7 +40,7 @@ export default function PasswordLoginPage() {
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "mara@marasolace.example", password: "prototype", remember: true },
+    defaultValues: { email: "", password: "", remember: true },
   });
 
   const onSubmit = async (values: FormValues) => {
