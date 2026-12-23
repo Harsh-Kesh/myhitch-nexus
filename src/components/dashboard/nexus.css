@@ -1,0 +1,178 @@
+/* Nexus on the shared MYHitch dashboard template.
+
+   dashboard.css is the template and stays as it came. This file holds the three things
+   the template asks each platform for (colours, font, logo), plus the rules that give the
+   parts every workspace page already uses (cards, buttons, fields, tables, tabs) the
+   template's look. Everything here applies inside a workspace only. */
+
+.mhd {
+  --mhd-brand-color: #0a6e92;  /* brand cyan, deepened until white text reads well on it */
+  --mhd-bright-color: #22a9d2; /* brand cyan */
+  --mhd-deep-color: #07133d;   /* brand navy */
+  --mhd-ink-color: #07133d;
+  --mhd-font: var(--font-sans);
+}
+
+/* The site's own colours follow the template's surfaces, so every existing page, pop-up and
+   menu matches the frame. On the root because menus open outside the workspace's own box. */
+[data-theme="light"]:has(.mhd) {
+  --nx-bg: 238 243 247;
+  --nx-surface: 255 255 255;
+  --nx-surface-2: 245 248 251;
+  --nx-surface-3: 229 236 242;
+  --nx-border: 224 231 237;
+  --nx-border-strong: 193 205 214;
+}
+[data-theme="dark"]:has(.mhd) {
+  --nx-bg: 2 5 20;
+  --nx-surface: 5 12 40;
+  --nx-surface-2: 8 17 54;
+  --nx-surface-3: 16 29 77;
+  --nx-border: 20 31 74;
+  --nx-border-strong: 48 60 105;
+}
+:root:has(.mhd) {
+  --nx-radius-sm: 6px;
+  --nx-radius: 10px;
+  --nx-radius-lg: 12px;
+  --nx-radius-xl: 12px;
+}
+
+/* ── Frame ─────────────────────────────────────────────────────────── */
+
+/* The music bar sits along the bottom of every page: the menu stops above it. */
+.mhd-sidebar { bottom: var(--nx-dock-h); }
+.mhd .mhd-brand-mark { height: 58px; }
+.mhd-sidebar.collapsed .mhd-brand-mark { height: 36px; }
+.mhd-menu-section-note { padding: 0 12px 8px; font-size: 0.8125rem; line-height: 1.35; color: var(--mhd-text-2); overflow-wrap: anywhere; }
+.mhd-sidebar.collapsed .mhd-menu-section-note { display: none; }
+@media (max-width: 900px) { .mhd-sidebar.collapsed .mhd-menu-section-note { display: block; } }
+
+a.mhd-note { color: inherit; text-decoration: none; }
+a.mhd-note:hover { background: var(--mhd-tint); }
+.mhd-note:not(.is-unread) b { font-weight: 500; }
+.mhd-pop-foot { display: block; padding: 13px 16px; border-top: 1px solid var(--mhd-line); text-align: center; font-size: 0.875rem; font-weight: 600; color: var(--mhd-tint-text); text-decoration: none; }
+.mhd-pop-foot:hover { background: var(--mhd-tint); }
+
+/* ── Overview ──────────────────────────────────────────────────────── */
+
+.mhd-tile { position: relative; }
+.mhd-tile a { color: inherit; text-decoration: none; }
+.mhd-tile a::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.mhd-tile:has(a):hover { box-shadow: inset 0 0 0 1px var(--mhd-solid); }
+.mhd-tile a:focus-visible { outline: none; }
+.mhd-tile a:focus-visible::after { outline: 2px solid var(--mhd-solid); outline-offset: 2px; }
+.mhd-rank a { color: inherit; text-decoration: none; }
+.mhd-rank a:hover { color: var(--mhd-tint-text); text-decoration: underline; text-underline-offset: 3px; }
+.mhd-rank-chip { text-transform: none; }
+.mhd-rank-chip.danger { background: var(--mhd-danger-soft); color: var(--mhd-danger); }
+.mhd-cell-title a { color: inherit; text-decoration: none; }
+.mhd-cell-title a:hover { color: var(--mhd-tint-text); }
+.mhd-cell-art { width: 64px; height: 40px; flex-shrink: 0; border-radius: 8px; background-color: var(--mhd-tint); }
+.mhd-panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mhd-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mhd-gap); }
+@media (max-width: 1180px) { .mhd-two { grid-template-columns: minmax(0, 1fr); } }
+.mhd-stat.is-loading .mhd-stat-value, .mhd-mini.is-loading .mhd-mini-value { opacity: 0.55; }
+
+/* ── Every other page ──────────────────────────────────────────────── */
+
+/* A page is its heading block, then its content block: one gap between the two. */
+.mhd-page-head { padding-bottom: 0; }
+.mhd-page-head .mhd-back { margin-bottom: calc(8px - var(--mhd-gap)); }
+.mhd-page-title { font-stretch: 100%; }
+.mhd-page-sub { max-width: 46rem; }
+
+.mhd .nx-card { border-radius: var(--mhd-radius); background: var(--mhd-card); }
+.mhd .nx-card.border-border { border-color: transparent; }
+.mhd .nx-card .nx-card, .mhd .nx-modal .nx-card { background: var(--mhd-inset); }
+.mhd .nx-card .nx-card.border-border, .mhd .nx-modal .nx-card.border-border { border-color: var(--mhd-line); }
+.mhd .nx-card-head { align-items: center; padding: 16px 20px; border-color: var(--mhd-line); }
+.mhd .nx-card-head h3 { font-size: 1.0625rem; letter-spacing: -0.01em; }
+.mhd .nx-card-head h3 + p { margin-top: 0; font-size: 0.875rem; color: var(--mhd-text-2); }
+
+/* Figure cards. The first one in a page's own row carries the brand colour. */
+.mhd-page > :has(> .nx-kpi) { gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.mhd .nx-kpi-delta.is-good { color: var(--mhd-good); }
+.mhd .nx-kpi-delta.is-bad { color: var(--mhd-danger); }
+.mhd .nx-kpi-delta { font-weight: 600; }
+.mhd-page > :not(.nx-card) > .nx-kpi:first-child {
+  color: #fff;
+  background:
+    radial-gradient(circle at calc(100% - 4px) 8px, color-mix(in srgb, var(--mhd-brand-ring) 92%, transparent) 78px, transparent 79px),
+    radial-gradient(circle at calc(100% - 76px) -28px, color-mix(in srgb, var(--mhd-brand-ring) 55%, transparent) 78px, transparent 79px),
+    var(--mhd-brand);
+}
+.mhd-page > :not(.nx-card) > .nx-kpi:first-child .mhd-kpi-icon { background: var(--mhd-brand-ring); color: #fff; }
+.mhd-page > :not(.nx-card) > .nx-kpi:first-child :is(.mhd-kpi-label, .mhd-kpi-note, .nx-kpi-delta) { color: rgba(255, 255, 255, 0.92); }
+/* Inside a card or a pop-up they are the template's small tiles. */
+.mhd :is(.nx-card, .nx-modal) .nx-kpi { padding: 14px 16px; border-radius: 10px; background: var(--mhd-inset); box-shadow: inset 0 0 0 1px var(--mhd-line); }
+.mhd :is(.nx-card, .nx-modal) .nx-kpi .mhd-kpi-icon { display: none; }
+.mhd :is(.nx-card, .nx-modal) .nx-kpi .mhd-kpi-value { font-size: 1.25rem; line-height: 1.3; }
+
+.mhd .nx-btn { border-radius: 10px; }
+.mhd .nx-btn[data-size="md"] { height: 44px; padding-inline: 16px; }
+.mhd .nx-btn[data-size="sm"] { height: 38px; padding-inline: 14px; }
+.mhd .nx-btn[data-size="icon-sm"] { width: 38px; height: 38px; }
+.mhd .nx-btn[data-variant="primary"] { background: var(--mhd-solid); color: #fff; }
+.mhd .nx-btn[data-variant="primary"]:hover { background: var(--mhd-solid-hover); }
+.mhd .nx-btn:is([data-variant="secondary"], [data-variant="outline"]) { border-color: var(--mhd-line-strong); background: var(--mhd-card); color: var(--mhd-text); }
+.mhd .nx-btn:is([data-variant="secondary"], [data-variant="outline"]):hover { border-color: var(--mhd-solid); background: var(--mhd-tint); color: var(--mhd-tint-text); }
+.mhd .nx-btn[data-variant="ghost"]:hover { background: var(--mhd-tint); color: var(--mhd-tint-text); }
+.mhd .nx-btn[data-variant="danger"] { background: #b42318; color: #fff; }
+.mhd .nx-btn[data-variant="danger"]:hover { background: #8f1b12; }
+.mhd .nx-btn.is-block { width: 100%; }
+
+.mhd .nx-field { border-radius: 10px; background-color: var(--mhd-card); }
+.mhd .nx-field.border-border { border-color: var(--mhd-line-strong); }
+.mhd .nx-field:is(input, select) { height: 46px; }
+.mhd .nx-field[data-size="sm"] { height: 42px; }
+.mhd .nx-field:focus { border-color: var(--mhd-solid); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mhd-bright) 26%, transparent); }
+
+.mhd .nx-badge { border-radius: 999px; }
+
+/* Tab bars become the template's: a white strip with a tinted choice. */
+.mhd .nx-tabs { width: fit-content; max-width: 100%; gap: 4px; padding: 4px; border: 0; border-radius: var(--mhd-radius); background: var(--mhd-card); }
+.mhd :is(.nx-card, .nx-modal) .nx-tabs { background: var(--mhd-inset); }
+.mhd .nx-tab { height: auto; min-height: 40px; padding: 0 16px; border-radius: 9px; background: none; color: var(--mhd-text-2); font-size: 0.9375rem; font-weight: 600; }
+.mhd .nx-tab::after { display: none; }
+.mhd .nx-tab:hover { background: none; color: var(--mhd-text); }
+.mhd .nx-tab[aria-selected="true"] { background: var(--mhd-tint); color: var(--mhd-tint-text); }
+.mhd .nx-tab > span { background: var(--mhd-inset); color: inherit; }
+.mhd .nx-tab[aria-selected="true"] > span { background: var(--mhd-card); }
+@media (max-width: 640px) { .mhd .nx-tab { padding: 0 12px; font-size: 0.875rem; } }
+
+.mhd .nx-table { border-color: transparent; border-radius: var(--mhd-radius); background: var(--mhd-card); }
+.mhd :is(.nx-card, .nx-modal) .nx-table { border-radius: 0 0 var(--mhd-radius) var(--mhd-radius); }
+.mhd .nx-table thead tr { background: none; }
+.mhd .nx-table th { padding: 14px 12px; font-size: 0.8125rem; color: var(--mhd-text-2); white-space: nowrap; }
+.mhd .nx-table td { padding: 14px 12px; }
+.mhd .nx-table tbody tr:hover { background: var(--mhd-inset); }
+.mhd .nx-table :is(th, td):first-child { padding-left: 20px; }
+.mhd .nx-table :is(th, td):last-child { padding-right: 20px; }
+
+.mhd .nx-empty { border-radius: var(--mhd-radius); background: none; }
+.mhd .mhd-page > .nx-empty { border: 1.5px dashed var(--mhd-line-strong); background: var(--mhd-card); }
+.mhd .nx-empty > p:first-of-type { font-size: 1.0625rem; font-stretch: 100%; }
+
+.mhd .nx-modal { border-radius: 16px; border-color: transparent; background: var(--mhd-card); }
+@media (max-width: 639px) { .mhd .nx-modal { border-radius: 16px 16px 0 0; } }
+
+/* Long names and descriptions shorten instead of pushing the other columns out of view. */
+.mhd .nx-table td .truncate { max-width: 20rem; }
+.mhd .nx-table td [style*="background-image"] { background-color: var(--mhd-tint); }
+
+/* Phones: two buttons a row under the heading, as in the template, with a filter or a
+   button left on its own taking the whole row. */
+@media (max-width: 640px) {
+  .mhd .mhd-titlebar-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mhd .mhd-titlebar-tools > :is(.nx-btn, .mhd-btn) { width: 100%; height: auto; min-height: 44px; padding-block: 6px; white-space: normal; text-align: center; }
+  .mhd .mhd-titlebar-tools > :has(> select), .mhd .mhd-titlebar-tools > select { grid-column: 1 / -1; width: 100%; }
+  .mhd .mhd-titlebar-tools:not(:has(select)) > :last-child:nth-child(odd),
+  .mhd .mhd-titlebar-tools:has(select) > :last-child:nth-child(even) { grid-column: 1 / -1; }
+}
+@media (max-width: 400px) {
+  .mhd .nx-card .nx-btn { white-space: normal; height: auto; min-height: 38px; }
+  .mhd .nx-card .shrink-0:has(> .nx-btn), .mhd .nx-card .shrink-0:has(> div > .nx-btn) { flex-shrink: 1; }
+}
+
+.mhd-chart-bars.is-one { cursor: crosshair; touch-action: pan-y; }

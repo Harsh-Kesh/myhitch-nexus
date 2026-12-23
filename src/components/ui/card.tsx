@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useWorkspace } from "@/components/dashboard/context";
 import { cn } from "@/lib/utils";
 
 export function Card({
@@ -11,7 +12,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-lg border border-border bg-surface/80",
+        "nx-card rounded-lg border border-border bg-surface/80",
         interactive &&
           "transition-[transform,border-color,background-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-accent hover:bg-surface-2 hover:shadow-[0_20px_40px_-20px_rgb(var(--nx-accent)/0.55)]",
         className,
@@ -26,6 +27,7 @@ export function CardHeader({
   title,
   description,
   action,
+  stackAction,
   children,
   ...props
 }: Omit<React.HTMLAttributes<HTMLDivElement>, "title"> & {
@@ -33,11 +35,14 @@ export function CardHeader({
   title?: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
+  /** On a phone, puts the action under the text instead of squeezing the text beside it. */
+  stackAction?: boolean;
 }) {
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 border-b border-border px-5 py-4",
+        "nx-card-head flex items-start justify-between gap-4 border-b border-border px-5 py-4",
+        stackAction && "max-sm:flex-col max-sm:items-start",
         className,
       )}
       {...props}
@@ -106,6 +111,30 @@ export function Stat({
   const isNew = delta === null;
   const positive = typeof delta === "number" && (invertDelta ? delta < 0 : delta > 0);
   const negative = typeof delta === "number" && (invertDelta ? delta > 0 : delta < 0);
+
+  const workspace = useWorkspace();
+  if (workspace) {
+    return (
+      <div className={cn("nx-kpi mhd-kpi", className)}>
+        {icon ? <span className="mhd-kpi-icon [&_svg]:size-5">{icon}</span> : null}
+        <div className="min-w-0">
+          <p className="mhd-kpi-label">{label}</p>
+          <p className="mhd-kpi-value">{value}</p>
+          {delta !== undefined || hint ? (
+            <p className="mhd-kpi-note">
+              {delta !== undefined ? (
+                <span className={cn("nx-kpi-delta", positive && "is-good", negative && "is-bad")}>
+                  {isNew ? "New" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`}
+                </span>
+              ) : null}
+              {delta !== undefined && hint ? " " : null}
+              {hint}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={cn("rounded-lg border border-border bg-surface/80 p-5", className)}>

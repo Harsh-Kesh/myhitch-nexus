@@ -19,6 +19,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge, LiveBadge, StatusBadge } from "@/components/ui/badge";
 import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
 import { channelById } from "@/lib/mock-api/data/channels";
+import { useReadyVideo } from "@/lib/mock-api/hooks";
 import type { Video } from "@/lib/mock-api/types";
 import {
   cn,
@@ -125,6 +126,7 @@ export function VideoCard({
   // gated on the video page itself, not here. Sending guests to /auth/login before they've
   // even seen what the video is was the reported bug (2026-09-20).
   const link = href ?? `/video/${video.id}`;
+  const ready = useReadyVideo(video.id, Boolean(href));
   const isRow = layout === "row";
   const geoLimited =
     video.rights.blockedCountries.length > 0 ||
@@ -194,10 +196,10 @@ export function VideoCard({
         ) : null}
       </div>
 
-      <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1 pr-12">
+      <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1 pr-10 sm:pr-12">
         {video.contentType === "live" ? <LiveBadge size="sm" /> : null}
         {access ? (
-          <span className="nx-glass-art inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-2xs font-semibold text-white">
+          <span className="nx-glass-art inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-2xs font-semibold text-white">
             <IconLock className="size-3 text-accent" />
             {access.label}
           </span>
@@ -241,7 +243,7 @@ export function VideoCard({
     <article className={cn("group relative", isRow && "w-full", className)} {...(isRow ? {} : tilt)}>
       {actions}
       {listen}
-      <Link href={link} className={cn("block rounded-lg", isRow && "flex gap-3")}>
+      <Link href={link} className={cn("block rounded-lg", isRow && "flex gap-3")} {...ready}>
         {isRow ? (
           thumbnail
         ) : (

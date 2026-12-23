@@ -1,10 +1,17 @@
 "use client";
 
 import { IconExternalLink } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Poster } from "./poster";
 import { cn } from "@/lib/utils";
+
+async function fetchSponsoredAd(): Promise<ServedAd | null> {
+  const res = await fetch("/api/ads/serve/?placement=sponsored-card");
+  if (!res.ok) return null;
+  return ((await res.json()) as { ad: ServedAd | null }).ad;
+}
 
 interface ServedAd {
   campaignId: string;
@@ -25,26 +32,11 @@ export interface SponsoredCardProps {
  * Renders nothing if no active sponsored-card campaign is servable.
  */
 export function SponsoredCard({ layout = "wide", className }: SponsoredCardProps) {
-  const [ad, setAd] = React.useState<ServedAd | null>(null);
+  // Every card on a page asks the same question, so they share one answer.
+  const { data: ad = null } = useQuery({ queryKey: ["sponsored-card"], queryFn: fetchSponsoredAd, staleTime: 5_000 });
   const [impressionId, setImpressionId] = React.useState<string | null>(null);
   const impressionSentRef = React.useRef(false);
   const impressionIdRef = React.useRef<string | null>(null);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    fetch("/api/ads/serve?placement=sponsored-card")
-      .then((res) => (res.ok ? res.json() : { ad: null }))
-      .then((body: { ad: ServedAd | null }) => {
-        if (cancelled) return;
-        setAd(body.ad);
-      })
-      .catch(() => {
-        if (!cancelled) setAd(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   React.useEffect(() => {
     if (!ad || impressionSentRef.current) return;

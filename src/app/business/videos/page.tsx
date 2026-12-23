@@ -3,6 +3,8 @@
 import { IconUpload, IconVideoOff } from "@tabler/icons-react";
 import Link from "next/link";
 import * as React from "react";
+import { Filters, SearchField } from "@/components/dashboard/dashboard";
+import { useListQuery } from "@/components/dashboard/use-list-query";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +31,7 @@ export default function BusinessVideosPage() {
   // includeUnpublished:true now hits a real, membership-gated endpoint for a real
   // channel (see src/app/api/channels/[id]/videos/route.ts).
   const { data: videos = [], isLoading } = useChannelVideos(channelId, true);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListQuery();
   const [uploadOpen, setUploadOpen] = React.useState(false);
 
   const filtered = videos.filter((video) =>
@@ -134,14 +136,15 @@ export default function BusinessVideosPage() {
         }
       />
 
-      <PageBody className="space-y-4">
-        <Input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search videos"
-          className="max-w-xs"
-          sizeVariant="sm"
-        />
+      <PageBody>
+        <Filters>
+          <SearchField
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search videos"
+            aria-label="Search videos"
+          />
+        </Filters>
 
         {isLoading ? (
           <TableSkeleton rows={6} cols={6} />

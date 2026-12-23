@@ -99,8 +99,11 @@ const CAMPAIGN_SELECT = `
   c.min_age_rating, c.block_user_generated, c.created_at, c.submitted_at, c.decision_reason
 `;
 
-async function loadCreatives(campaignId: string): Promise<CampaignCreativeRow[]> {
+async function loadCreatives(campaignIds: string[]): Promise<Map<string, CampaignCreativeRow[]>> {
+  const result = new Map<string, CampaignCreativeRow[]>();
+  if (campaignIds.length === 0) return result;
   const rows = await query<{
+    campaign_id: string;
     id: string;
     name: string;
     format: string;
@@ -109,11 +112,13 @@ async function loadCreatives(campaignId: string): Promise<CampaignCreativeRow[]>
     click_through_url: string | null;
     status: string;
   }>(
-    `select id, name, format, duration_seconds, asset_path, click_through_url, status
-     from campaign_creatives where campaign_id = $1 order by created_at`,
-    [campaignId],
+    `select campaign_id, id, name, format, duration_seconds, asset_path, click_through_url, status
+     from campaign_creatives where campaign_id = any($1) order by created_at`,
+    [campaignIds],
   );
-  return rows.map((row) => ({
+  for (const row of rows) {
+    const list = result.get(row.campaign_id) ?? [];
+    list.push({
     id: row.id,
     name: row.name,
     format: row.format,
@@ -121,7 +126,10 @@ async function loadCreatives(campaignId: string): Promise<CampaignCreativeRow[]>
     assetUrl: row.asset_path ? getAdCreativePublicUrl(row.asset_path) : null,
     clickThroughUrl: row.click_through_url,
     status: row.status,
-  }));
+    });
+    result.set(row.campaign_id, list);
+  }
+  return result;
 }
 
 interface CampaignMetrics {
@@ -215,12 +223,9 @@ export async function listCampaigns(filters: { advertiserOrgId?: string } = {}):
      order by c.created_at desc`,
     filters.advertiserOrgId ? [filters.advertiserOrgId] : [],
   );
-  const metricsByCampaign = await loadMetrics(rows.map((row) => row.id));
-  const results: CampaignRow[] = [];
-  for (const row of rows) {
-    results.push(mapCampaign(row, await loadCreatives(row.id), metricsByCampaign.get(row.id)));
-  }
-  return results;
+  const ids = rows.map((row) => row.id);
+  const [metrics, creatives] = await Promise.all([loadMetrics(ids), loadCreatives(ids)]);
+  return rows.map((row) => mapCampaign(row, creatives.get(row.id) ?? [], metrics.get(row.id)));
 }
 
 export async function getCampaignById(id: string): Promise<CampaignRow | null> {
@@ -229,8 +234,8 @@ export async function getCampaignById(id: string): Promise<CampaignRow | null> {
     [id],
   );
   if (!row) return null;
-  const metrics = await loadMetrics([id]);
-  return mapCampaign(row, await loadCreatives(row.id), metrics.get(id));
+  const [metrics, creatives] = await Promise.all([loadMetrics([id]), loadCreatives([row.id])]);
+  return mapCampaign(row, creatives.get(row.id) ?? [], metrics.get(id));
 }
 
 export interface CreateCampaignInput {

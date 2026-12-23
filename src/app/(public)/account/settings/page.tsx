@@ -8,7 +8,6 @@ import {
   IconLock,
   IconShieldLock,
   IconTrash,
-  IconWorld,
 } from "@tabler/icons-react";
 import * as React from "react";
 import { useTheme } from "@/app/providers";
@@ -22,17 +21,17 @@ import {
   useCurrentUser,
   useRequestCountry,
   useSetRequestCountry,
+  useSignedInDevices,
+  useSignOutDevice,
   useSubscriptions,
   useUpdateUser,
 } from "@/lib/mock-api/hooks";
 import type { AgeRating } from "@/lib/mock-api/types";
+import { closeAccount, looksLikeRealId } from "@/lib/mock-api";
+import { usePlaybackPreference } from "@/lib/playback-preferences";
 import { relativeTime } from "@/lib/utils";
 
-const DEVICES = [
-  { name: "MacBook Pro · Chrome", location: "London, GB", icon: <IconDeviceDesktop />, current: true, at: 0 },
-  { name: "iPhone 15 · Nexus app", location: "London, GB", icon: <IconDeviceMobile />, current: false, at: 4 },
-  { name: "LG C3 · Nexus TV", location: "London, GB", icon: <IconDeviceTv />, current: false, at: 52 },
-];
+const DEVICE_ICONS = { desktop: <IconDeviceDesktop />, mobile: <IconDeviceMobile />, tv: <IconDeviceTv /> };
 
 const COUNTRIES = ["GB", "IE", "DE", "FR", "PT", "ES", "US", "CA", "AU", "LK"];
 
@@ -46,6 +45,11 @@ export default function SettingsPage() {
   const { toast } = useToast();
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [closing, setClosing] = React.useState(false);
+  const [autoplayNext, setAutoplayNext] = usePlaybackPreference("autoplayNext");
+  const [dataSaver, setDataSaver] = usePlaybackPreference("dataSaver");
+  const { data: devices = [], isLoading: devicesLoading } = useSignedInDevices();
+  const signOutDevice = useSignOutDevice();
 
   if (!user) return null;
 
@@ -54,6 +58,31 @@ export default function SettingsPage() {
   // (PLAN_DISPLAY[plan].name) and silently drifts from the real plan the moment that
   // copy changes; found live as a real, if currently masked, correctness bug.
   const hasFamilyPlan = subscriptions.some((s) => s.status === "active" && s.plan === "family");
+
+  const isRealAccount = looksLikeRealId(user.id);
+
+  const signOut = (id?: string, name?: string) =>
+    signOutDevice.mutate(id, {
+      onSuccess: () => toast({ title: name ? `Signed out of ${name}` : "Signed out everywhere else" }),
+      onError: (error) => toast({ title: "Couldn't sign that device out", description: error.message, tone: "error" }),
+    });
+
+  const close = async () => {
+    setClosing(true);
+    try {
+      await closeAccount();
+      // A full page load, so nothing of the closed account stays on screen.
+      window.location.assign("/");
+    } catch (error) {
+      setClosing(false);
+      setDeleteOpen(false);
+      toast({
+        title: "Your account is still open",
+        description: error instanceof Error ? error.message : undefined,
+        tone: "error",
+      });
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -82,50 +111,52 @@ export default function SettingsPage() {
       <Card>
         <CardHeader
           title="Playback & region"
-          description="Region determines which titles are licensed to you. Change it to see geo-restriction states in the player."
+          description={
+            isRealAccount
+              ? "Some titles are only available in certain countries. Nexus goes by the country you're watching from."
+              : "Region determines which titles are licensed to you. Change it to see geo-restriction states in the player."
+          }
         />
         <CardBody className="space-y-4">
-          <Field
-            label="Simulated request country"
-            htmlFor="region"
-            hint="Prototype control. Setting this to a blocked territory makes restricted titles show the geo-restriction surface."
-          >
-            <Select
-              id="region"
-              value={requestCountry ?? "GB"}
-              onChange={(event) => {
-                setRequestCountry.mutate(event.target.value);
-                toast({
-                  title: `Region set to ${event.target.value}`,
-                  description: "Entitlement checks now run against this territory.",
-                  tone: "info",
-                });
-              }}
-              className="max-w-xs"
+          {isRealAccount ? null : (
+            <Field
+              label="Simulated request country"
+              htmlFor="region"
+              hint="Prototype control. Setting this to a blocked territory makes restricted titles show the geo-restriction surface."
             >
-              {COUNTRIES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              <Select
+                id="region"
+                value={requestCountry ?? "GB"}
+                onChange={(event) => {
+                  setRequestCountry.mutate(event.target.value);
+                  toast({
+                    title: `Region set to ${event.target.value}`,
+                    description: "Entitlement checks now run against this territory.",
+                    tone: "info",
+                  });
+                }}
+                className="max-w-xs"
+              >
+                {COUNTRIES.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
 
           <Switch
-            checked
-            onCheckedChange={() =>
-              toast({ title: "Autoplay preference saved", tone: "info" })
-            }
+            checked={autoplayNext}
+            onCheckedChange={setAutoplayNext}
             label="Autoplay the next episode"
-            description="Applies to series and playlists."
+            description="When an episode of a video series ends, the next one opens. Saved on this device."
           />
           <Switch
-            checked={false}
-            onCheckedChange={() =>
-              toast({ title: "Data saver toggled", tone: "info" })
-            }
+            checked={dataSaver}
+            onCheckedChange={setDataSaver}
             label="Data saver"
-            description="Caps streaming quality at 480p on mobile networks."
+            description="Nothing from a video is downloaded until you press play. Saved on this device."
           />
         </CardBody>
       </Card>
@@ -250,53 +281,56 @@ export default function SettingsPage() {
                   Multi-factor authentication
                 </p>
                 <p className="mt-0.5 text-xs text-fg-muted">
-                  Required for advertiser, producer and organisation roles.
+                  {isRealAccount
+                    ? "A second step when you sign in. It isn't available on Nexus yet."
+                    : "Required for advertiser, producer and organisation roles."}
                 </p>
               </div>
             </div>
             <Badge tone={user.mfaEnabled ? "published" : "pending"} size="sm">
-              {user.mfaEnabled ? "Enabled" : "Not set up"}
+              {user.mfaEnabled ? "Enabled" : isRealAccount ? "Not available yet" : "Not set up"}
             </Badge>
           </div>
 
           <div>
-            <p className="mb-2 text-xs font-semibold text-fg-subtle">
-              Signed-in devices
-            </p>
-            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-              {DEVICES.map((device) => (
-                <li key={device.name} className="flex items-center gap-3 px-3.5 py-3">
-                  <span className="text-fg-subtle [&_svg]:size-5">{device.icon}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-fg">{device.name}</p>
-                    <p className="text-xs text-fg-subtle">
-                      <IconWorld className="mr-1 inline size-3" />
-                      {device.location} ·{" "}
-                      {device.current
-                        ? "active now"
-                        : relativeTime(
-                            new Date(Date.now() - device.at * 3_600_000).toISOString(),
-                          )}
-                    </p>
-                  </div>
-                  {device.current ? (
-                    <Badge tone="published" size="sm">
-                      This device
-                    </Badge>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() =>
-                        toast({ title: `Signed out of ${device.name}`, tone: "warning" })
-                      }
-                    >
-                      Sign out
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-fg-subtle">Signed-in devices</p>
+              {devices.length > 1 ? (
+                <Button variant="ghost" size="xs" loading={signOutDevice.isPending} onClick={() => signOut()}>
+                  Sign out everywhere else
+                </Button>
+              ) : null}
+            </div>
+            {devicesLoading ? (
+              <div className="nx-skeleton h-16 rounded-lg" />
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                {devices.map((device) => (
+                  <li key={device.id} className="flex items-center gap-3 px-3.5 py-3">
+                    <span className="text-fg-subtle [&_svg]:size-5">{DEVICE_ICONS[device.kind]}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-fg">{device.name}</p>
+                      <p className="text-xs text-fg-subtle">Signed in {relativeTime(device.signedInAt)}</p>
+                    </div>
+                    {device.current ? (
+                      <Badge tone="published" size="sm">
+                        This device
+                      </Badge>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={signOutDevice.isPending}
+                        aria-label={`Sign out of ${device.name}`}
+                        onClick={() => signOut(device.id, device.name)}
+                      >
+                        Sign out
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </CardBody>
       </Card>
@@ -305,7 +339,7 @@ export default function SettingsPage() {
       <Card className="border-danger/30">
         <CardHeader
           title={<span className="text-danger">Close your account</span>}
-          description="Removes access to purchases, rentals and channel content. This cannot be undone."
+          description="Signs you out everywhere and stops you signing in again."
         />
         <CardBody>
           <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
@@ -318,17 +352,10 @@ export default function SettingsPage() {
       <ConfirmModal
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        onConfirm={() => {
-          setDeleteOpen(false);
-          toast({
-            title: "Account closure requested",
-            description:
-              "Mock action only — nothing is deleted. The fixture data reseeds on reload.",
-            tone: "warning",
-          });
-        }}
+        onConfirm={() => void close()}
+        loading={closing}
         title="Close this account?"
-        description="You will lose access to purchased titles, active rentals, channel content and revenue history."
+        description="You lose access to purchased titles, rentals and your channel's tools straight away. Videos on your channel stay up, so archive or delete them first if you want them gone. Only MYHitch support can reopen the account."
         confirmLabel="Yes, close it"
       />
     </div>

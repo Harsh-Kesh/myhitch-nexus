@@ -174,7 +174,7 @@ export interface ChannelRevenue {
  * whatever 'ad_revenue' rate was in effect at that moment — recomputing it here from the
  * *current* rate would silently redate historic impressions to today's rate. */
 export async function computeChannelNetRevenue(organizationId: string): Promise<ChannelRevenue> {
-  const entitlementRows = await query<{
+  const entitlementRowsQuery = query<{
     id: string;
     kind: EntitlementKind;
     amount_minor: number;
@@ -191,7 +191,7 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
      order by e.created_at desc`,
     [organizationId],
   );
-  const membershipRows = await query<{
+  const membershipRowsQuery = query<{
     id: string;
     amount_minor: number;
     currency: string;
@@ -202,7 +202,7 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
      order by created_at desc`,
     [organizationId],
   );
-  const adRows = await query<{
+  const adRowsQuery = query<{
     id: string;
     cost_minor: number;
     platform_fee_minor: number;
@@ -215,7 +215,7 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
      order by created_at desc`,
     [organizationId],
   );
-  const tipRows = await query<{
+  const tipRowsQuery = query<{
     id: string;
     amount_cents: number;
     platform_fee_cents: number;
@@ -228,7 +228,13 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
      order by created_at desc`,
     [organizationId],
   );
-  const rates = await listCommissionRates();
+  const [entitlementRows, membershipRows, adRows, tipRows, rates] = await Promise.all([
+    entitlementRowsQuery,
+    membershipRowsQuery,
+    adRowsQuery,
+    tipRowsQuery,
+    listCommissionRates(),
+  ]);
 
   let grossMinor = 0;
   let netMinor = 0;

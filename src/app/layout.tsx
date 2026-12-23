@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { ASK_WHO } from "@/lib/early-data";
 import { SITE_URL } from "@/lib/utils";
 import { Providers } from "./providers";
 
@@ -48,6 +49,7 @@ export default function RootLayout({
             `,
           }}
         />
+        <script dangerouslySetInnerHTML={{ __html: ASK_WHO }} />
       </head>
       <body className="min-h-dvh antialiased">
         <a

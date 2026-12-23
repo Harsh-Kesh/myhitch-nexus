@@ -7,8 +7,7 @@
 // check to gate a real "my unpublished videos" read on).
 import { NextResponse, type NextRequest } from "next/server";
 import { getChannelVideos } from "@/lib/server/catalogue";
-import { getRequestAccount } from "@/lib/server/rbac";
-import { query } from "@/lib/server/db";
+import { belongsToChannel, getRequestAccount } from "@/lib/server/rbac";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -23,11 +22,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (!account) {
         return NextResponse.json({ error: "Sign in required." }, { status: 401 });
       }
-      const membership = await query(
-        `select 1 from memberships where account_id = $1 and organization_id = $2`,
-        [account.id, id],
-      );
-      if (membership.length === 0) {
+      if (!(await belongsToChannel(account, id))) {
         return NextResponse.json({ error: "You aren't a member of that channel." }, { status: 403 });
       }
     }

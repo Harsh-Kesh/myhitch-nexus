@@ -1,16 +1,22 @@
 "use client";
 
 import { ageRatingLabel } from "@/lib/age-rating";
-import { IconExternalLink, IconVideo } from "@tabler/icons-react";
+import {
+  IconExternalLink,
+  IconLock,
+  IconRating18Plus,
+  IconSpeakerphone,
+  IconVideo,
+} from "@tabler/icons-react";
 import Link from "next/link";
 import * as React from "react";
+import { Filters, SearchField, Select as FilterSelect } from "@/components/dashboard/dashboard";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Stat } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { TableSkeleton } from "@/components/ui/empty-state";
-import { Input, Select } from "@/components/ui/field";
 import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
 import { channelById } from "@/lib/mock-api/data/channels";
 import { useSearchVideos } from "@/lib/mock-api/hooks";
@@ -131,7 +137,7 @@ export default function AdminContentPage() {
       header: "",
       align: "right",
       cell: (row) => (
-        <Button variant="ghost" size="xs" href={`/video/${row.id}`}>
+        <Button variant="ghost" size="xs" href={`/video/${row.id}`} aria-label={`Open ${row.title}`}>
           <IconExternalLink />
         </Button>
       ),
@@ -148,30 +154,28 @@ export default function AdminContentPage() {
         description="Every published and restricted title across the platform, with its rights and classification."
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">
           <Stat label="Titles" value={String(videos.length)} icon={<IconVideo />} />
-          <Stat label="Restricted" value={String(restricted)} invertDelta />
-          <Stat label="Sponsored" value={String(sponsored)} />
+          <Stat icon={<IconLock />} label="Restricted" value={String(restricted)} invertDelta />
+          <Stat icon={<IconSpeakerphone />} label="Sponsored" value={String(sponsored)} />
           <Stat
+            icon={<IconRating18Plus />}
             label="Age 18"
             value={String(videos.filter((v) => v.rights.ageRating === "18").length)}
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
+        <Filters>
+          <SearchField
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search titles, channels, tags"
-            className="max-w-sm"
-            sizeVariant="sm"
+            aria-label="Search titles, channels, tags"
           />
-          <Select
+          <FilterSelect
             value={type}
             onChange={(event) => setType(event.target.value)}
-            sizeVariant="sm"
-            className="w-52"
             aria-label="Filter by content type"
           >
             <option value="">All content types</option>
@@ -180,8 +184,8 @@ export default function AdminContentPage() {
                 {CONTENT_TYPE_LABELS[item]}
               </option>
             ))}
-          </Select>
-        </div>
+          </FilterSelect>
+        </Filters>
 
         {isLoading ? (
           <TableSkeleton rows={10} cols={6} />

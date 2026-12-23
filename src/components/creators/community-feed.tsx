@@ -74,7 +74,7 @@ export function CommunityFeed({
 
   const fetchPosts = React.useCallback(async () => {
     try {
-      const res = await fetch(`/api/creators/${channelId}/posts`);
+      const res = await fetch(`/api/creators/${channelId}/posts/`);
       if (res.ok) {
         const data = await res.json();
         setPosts(data.posts ?? []);
@@ -96,7 +96,7 @@ export function CommunityFeed({
 
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/creators/${channelId}/posts`, {
+      const res = await fetch(`/api/creators/${channelId}/posts/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -128,7 +128,7 @@ export function CommunityFeed({
     }
 
     try {
-      const res = await fetch(`/api/creators/${channelId}/posts/${postId}/like`, { method: "POST" });
+      const res = await fetch(`/api/creators/${channelId}/posts/${postId}/like/`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setPosts((prev) =>
@@ -153,7 +153,7 @@ export function CommunityFeed({
     setOpenCommentsPostId(postId);
     if (!comments[postId]) {
       try {
-        const res = await fetch(`/api/creators/${channelId}/posts/${postId}/comments`);
+        const res = await fetch(`/api/creators/${channelId}/posts/${postId}/comments/`);
         if (res.ok) {
           const data = await res.json();
           setComments((prev) => ({ ...prev, [postId]: data.comments ?? [] }));
@@ -176,7 +176,7 @@ export function CommunityFeed({
 
     setSubmittingComment(true);
     try {
-      const res = await fetch(`/api/creators/${channelId}/posts/${postId}/comments`, {
+      const res = await fetch(`/api/creators/${channelId}/posts/${postId}/comments/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text }),

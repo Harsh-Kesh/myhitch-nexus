@@ -16,6 +16,7 @@ interface VideoTargetingRow {
   age_rating: string | null;
   content_labels: string[] | null;
   access_models: string[] | null;
+  category_ids: string[];
 }
 
 const AGE_RATING_ORDER = ["U", "PG", "12", "15", "18"];
@@ -30,7 +31,8 @@ async function loadVideoTargeting(videoId: string): Promise<{
 } | null> {
   if (!UUID_PATTERN.test(videoId)) return null;
   const row = await queryOne<VideoTargetingRow>(
-    `select v.channel_id, o.type as channel_type, r.age_rating, r.content_labels, p.access_models
+    `select v.channel_id, o.type as channel_type, r.age_rating, r.content_labels, p.access_models,
+       array(select vc.category_id::text from video_categories vc where vc.video_id = v.id) as category_ids
      from videos v
      join organizations o on o.id = v.channel_id
      left join video_rights r on r.video_id = v.id
@@ -41,16 +43,12 @@ async function loadVideoTargeting(videoId: string): Promise<{
   // Only content actually enrolled in ad-supported access can serve an ad — matches the
   // "ad-supported" access model the upload wizard already lets a creator choose.
   if (!row || !(row.access_models ?? []).includes("ad-supported")) return null;
-  const categoryRows = await query<{ category_id: string }>(
-    `select category_id from video_categories where video_id = $1`,
-    [videoId],
-  );
   return {
     channelId: row.channel_id,
     channelType: row.channel_type,
     ageRating: row.age_rating ?? "U",
     contentLabels: row.content_labels ?? [],
-    categoryIds: categoryRows.map((r) => r.category_id),
+    categoryIds: row.category_ids,
   };
 }
 
@@ -92,10 +90,7 @@ export interface ServeAdInput {
 /** The real matching + allocation pass. Returns null (no eligible campaign) far more
  * often than not — that's a correct, ordinary outcome (unfilled inventory), not an error. */
 export async function findServableAd(input: ServeAdInput): Promise<AdMatch | null> {
-  const video = input.videoId ? await loadVideoTargeting(input.videoId) : null;
-  if (!video && input.placement !== "sponsored-card") return null;
-
-  const candidates = await query<CampaignCandidateRow>(
+  const candidatesQuery = query<CampaignCandidateRow>(
     `select c.id, c.cpm_minor, c.budget_minor, c.spend_minor,
        c.target_countries, c.target_languages, c.target_age_bands, c.target_category_ids,
        c.target_devices, c.frequency_cap_impressions, c.frequency_cap_hours,
@@ -111,6 +106,11 @@ export async function findServableAd(input: ServeAdInput): Promise<AdMatch | nul
        )`,
     [input.placement],
   );
+  const [video, candidates] = await Promise.all([
+    input.videoId ? loadVideoTargeting(input.videoId) : null,
+    candidatesQuery,
+  ]);
+  if (!video && input.placement !== "sponsored-card") return null;
 
   const minAgeIndex = video ? AGE_RATING_ORDER.indexOf(video.ageRating) : 0;
 

@@ -6,14 +6,12 @@ import "server-only";
 import { getChannelById, type ChannelDetail } from "./catalogue";
 import { query, queryOne } from "./db";
 import { recordAudit } from "./moderation";
+import { isChannelPicture } from "./pictures";
 
 const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 
-// Deliberately excludes avatarUrl/bannerUrl: the settings page's "change banner/avatar"
-// buttons only produce a browser-local blob: URL (there's no real file storage yet — P2's
-// media pipeline), and persisting one would break the image for every other viewer and for
-// the same viewer after reload. The UI disables those two controls for real channels rather
-// than sending a value this type would reject.
+// avatarUrl/bannerUrl are pictures the channel uploaded through /api/studio/thumbnails, or null to
+// go back to its own colours. An address from anywhere else is ignored.
 export interface ChannelSettingsPatch {
   name?: string;
   handle?: string;
@@ -22,6 +20,8 @@ export interface ChannelSettingsPatch {
   contactEmail?: string;
   languages?: string[];
   country?: string;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
   verificationStatus?: "unverified" | "pending" | "verified" | "rejected";
   verified?: boolean;
 }
@@ -75,6 +75,9 @@ export async function updateOrganization(
   if (patch.contactEmail !== undefined) set("business_email", patch.contactEmail.trim());
   if (patch.languages !== undefined) set("languages", patch.languages);
   if (patch.country !== undefined) set("country", patch.country);
+  for (const [column, url] of [["avatar_url", patch.avatarUrl], ["banner_url", patch.bannerUrl]] as const) {
+    if (url === null || (typeof url === "string" && isChannelPicture(url, organizationId))) set(column, url);
+  }
   if (patch.verificationStatus !== undefined) {
     set("verification_status", patch.verificationStatus);
     if (patch.verificationStatus === "verified") {

@@ -11,7 +11,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-sm font-semibold whitespace-nowrap [&_svg]:size-3",
+  "nx-badge inline-flex items-center gap-1.5 rounded-sm font-semibold whitespace-nowrap [&_svg]:size-3",
   {
     variants: {
       tone: {

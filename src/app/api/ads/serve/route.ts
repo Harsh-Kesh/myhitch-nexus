@@ -20,11 +20,6 @@ export async function GET(request: NextRequest) {
   }
 
   const account = await getRequestAccount(request);
-  // Premium and Family subscribers receive ad-free content across the platform.
-  if (account && (await checkRealContentAccess(account.id))) {
-    return NextResponse.json({ ad: null });
-  }
-
   if (!account) {
     const anonFreq = parseInt(request.cookies.get("_nx_anon_ad_freq")?.value || "0", 10);
     if (anonFreq >= 3) {
@@ -38,16 +33,20 @@ export async function GET(request: NextRequest) {
   const countryCode = request.headers.get("cf-ipcountry");
   const country = countryCode && countryCode.length === 2 ? countryCode.toUpperCase() : null;
 
-  const match = await findServableAd({
+  const [adFree, match] = await Promise.all([
+    // Premium and Family subscribers receive ad-free content across the platform.
+    account ? checkRealContentAccess(account.id) : false,
+    findServableAd({
     videoId,
     placement,
     viewerAccountId: account?.id ?? null,
     country,
     language: languageFromHeaders(request.headers),
     device: classifyDevice(request.headers),
-  });
+    }),
+  ]);
 
-  if (!match) {
+  if (adFree || !match) {
     return NextResponse.json({ ad: null });
   }
 

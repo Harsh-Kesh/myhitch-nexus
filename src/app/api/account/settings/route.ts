@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getAccountPreferences } from "@/lib/server/accountSettings";
 import { query } from "@/lib/server/db";
 import { getRequestAccount } from "@/lib/server/rbac";
 import { emitNotification } from "@/lib/server/notifications";
@@ -7,46 +8,9 @@ export async function GET(request: NextRequest) {
   const account = await getRequestAccount(request);
   if (!account) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const rows = await query(
-    `SELECT notification_preferences, privacy_settings, parental_controls 
-     FROM accounts 
-     WHERE id = $1`,
-    [account.id]
-  );
-  
-  if (!rows.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  
-  const row = rows[0];
-  
-  const defaultNotificationPrefs = {
-    "new-upload": { email: true, inApp: true },
-    "live-starting": { email: true, inApp: true },
-    reply: { email: false, inApp: true },
-    mention: { email: false, inApp: true },
-    "purchase-receipt": { email: true, inApp: false },
-    "rental-expiring": { email: true, inApp: true },
-    payout: { email: true, inApp: false },
-    policy: { email: true, inApp: false },
-  };
-
-  const defaultPrivacy = {
-    watchHistoryVisible: false,
-    watchlistPublic: false,
-    personalisedRecommendations: true,
-    personalisedAds: false,
-  };
-
-  const defaultParentalControls = {
-    enabled: true,
-    maxAgeRating: "12",
-    pin: "••••",
-  };
-
-  return NextResponse.json({
-    notificationPreferences: { ...defaultNotificationPrefs, ...row.notification_preferences },
-    privacy: { ...defaultPrivacy, ...row.privacy_settings },
-    parentalControls: { ...defaultParentalControls, ...row.parental_controls }
-  });
+  const preferences = await getAccountPreferences(account.id);
+  if (!preferences) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json(preferences);
 }
 
 export async function PATCH(request: NextRequest) {

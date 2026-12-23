@@ -22,14 +22,7 @@ export default function VerifyPage() {
 
   const [digits, setDigits] = React.useState<string[]>(Array(LENGTH).fill(""));
   const [error, setError] = React.useState<string | null>(null);
-  const [secondsLeft, setSecondsLeft] = React.useState(45);
   const inputsRef = React.useRef<Array<HTMLInputElement | null>>([]);
-
-  React.useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const timer = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1_000);
-    return () => window.clearTimeout(timer);
-  }, [secondsLeft]);
 
   const code = digits.join("");
 
@@ -91,9 +84,9 @@ export default function VerifyPage() {
         Confirm it is you
       </h1>
       <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">
-        We sent a {LENGTH}-digit code to{" "}
-        <span className="text-fg">{user?.email ?? "your email address"}</span>.
-        Enter it below to finish setting up your account.
+        Check that <span className="text-fg">{user?.email ?? "your email address"}</span> is
+        right. Nexus doesn&rsquo;t send codes yet, so enter{" "}
+        <span className="font-mono text-fg">{MOCK_OTP}</span> to confirm it.
       </p>
 
       <div className="mt-6 flex gap-2" onPaste={onPaste}>
@@ -133,16 +126,6 @@ export default function VerifyPage() {
         >
           Verify
         </Button>
-        <Button
-          variant="ghost"
-          disabled={secondsLeft > 0}
-          onClick={() => {
-            setSecondsLeft(45);
-            toast({ title: "Code resent", description: "It is still 000000." });
-          }}
-        >
-          {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
-        </Button>
       </div>
 
       <Card className="mt-6">
@@ -166,13 +149,6 @@ export default function VerifyPage() {
           </div>
         </CardBody>
       </Card>
-
-      <p className="mt-6 rounded border border-border bg-surface-2 px-3.5 py-3 text-xs leading-relaxed text-fg-subtle">
-        <strong className="text-fg-muted">Prototype note.</strong> The code is
-        always{" "}
-        <span className="font-mono text-fg">{MOCK_OTP}</span>. No email or SMS is
-        delivered — see the out-of-scope list in the build spec.
-      </p>
 
       <p className="mt-4 text-sm text-fg-muted">
         Wrong address?{" "}

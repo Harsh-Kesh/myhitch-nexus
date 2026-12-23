@@ -26,7 +26,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-lg bg-gradient-to-b from-surface-2/70 to-transparent text-center",
+        "nx-empty flex flex-col items-center justify-center rounded-lg bg-gradient-to-b from-surface-2/70 to-transparent text-center",
         compact ? "px-5 py-10" : "px-6 py-20",
         className,
       )}
@@ -98,6 +98,23 @@ export function RailSkeleton({
     >
       {Array.from({ length: count }, (_, index) => (
         <VideoCardSkeleton key={index} wide={wide} />
+      ))}
+    </div>
+  );
+}
+
+/** A column of small cards, picture beside text, as in a "Related" list. */
+export function RowListSkeleton({ count = 5 }: { count?: number }) {
+  return (
+    <div className="space-y-4">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="flex gap-3">
+          <div className="nx-skeleton aspect-video w-40 shrink-0 rounded-lg sm:w-48" />
+          <div className="min-w-0 flex-1 pt-1">
+            <div className="nx-skeleton h-4 w-full rounded" />
+            <div className="nx-skeleton mt-2 h-4 w-2/3 rounded" />
+          </div>
+        </div>
       ))}
     </div>
   );

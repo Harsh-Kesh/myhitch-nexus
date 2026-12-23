@@ -97,7 +97,7 @@ export default function StudioPlaylistsPage() {
         }
       />
 
-      <PageBody className="space-y-4">
+      <PageBody>
         <Tabs
           value={tab}
           onChange={setTab}

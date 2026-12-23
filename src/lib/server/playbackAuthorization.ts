@@ -26,6 +26,7 @@ export interface PlaybackAuthResult {
 }
 
 interface VideoGateRow {
+  is_member: boolean;
   channel_id: string;
   permitted_countries: string[] | null;
   blocked_countries: string[] | null;
@@ -44,15 +45,17 @@ export interface AuthorizeVideoAccessInput {
 /** Mirrors getVideoById()'s own `status = 'published'` filter (catalogue.ts) — a video
  * that isn't published has already 404'd on the video-detail fetch for anyone but its
  * owner, so this only needs to re-derive channel/rights/pricing, not re-check status. */
-async function loadGateRow(videoId: string): Promise<VideoGateRow | null> {
+async function loadGateRow(videoId: string, accountId: string | null): Promise<VideoGateRow | null> {
   if (!UUID_PATTERN.test(videoId)) return null;
   return queryOne<VideoGateRow>(
-    `select v.channel_id, r.permitted_countries, r.blocked_countries, p.access_models
+    `select v.channel_id, r.permitted_countries, r.blocked_countries, p.access_models,
+       exists(select 1 from memberships m
+               where m.organization_id = v.channel_id and m.account_id = $2::uuid) as is_member
      from videos v
      left join video_rights r on r.video_id = v.id
      left join video_pricing p on p.video_id = v.id
      where v.id = $1 and v.status = 'published'`,
-    [videoId],
+    [videoId, accountId],
   );
 }
 
@@ -61,10 +64,10 @@ async function loadGateRow(videoId: string): Promise<VideoGateRow | null> {
  * defers fully to checkRealEntitlement(), which already does its own age-gate + payment
  * check together, so it's never duplicated here). */
 export async function authorizeVideoAccess(input: AuthorizeVideoAccessInput): Promise<PlaybackAuthResult> {
-  const video = await loadGateRow(input.videoId);
+  const video = await loadGateRow(input.videoId, input.accountId);
   if (!video) return { granted: false, blockReason: "unavailable" };
 
-  if (input.accountId && (await isChannelMember(input.accountId, video.channel_id))) {
+  if (video.is_member) {
     return { granted: true, reason: "owner" };
   }
 
@@ -80,7 +83,7 @@ export async function authorizeVideoAccess(input: AuthorizeVideoAccessInput): Pr
   const isFreeAccess = models.includes("free") || models.includes("ad-supported");
 
   if (isFreeAccess) {
-    if (await isBlockedByProfileAgeRating(input.accountId ?? "", input.videoId, input.profileId)) {
+    if (await isBlockedByProfileAgeRating(input.accountId, input.videoId, input.profileId)) {
       return { granted: false, blockReason: "age-gate" };
     }
     return { granted: true, reason: models.includes("free") ? "free" : "ad-supported" };

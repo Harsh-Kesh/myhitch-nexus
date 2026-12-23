@@ -2,329 +2,212 @@
 
 import {
   IconBroadcast,
+  IconChartBar,
   IconCoin,
-  IconCopyright,
-  IconFlag,
   IconListCheck,
-  IconSpeakerphone,
   IconUsers,
 } from "@tabler/icons-react";
-import Link from "next/link";
 import {
-  Bar,
   BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
+  ChartCard,
+  DashboardPage,
+  DataTable,
+  MainRow,
+  MiniStat,
+  Panel,
+  SideList,
+  StatCard,
+  StatPair,
+  StatRow,
+  Tiles,
+  TitleBar,
+} from "@/components/dashboard/dashboard";
+import { RefreshButton, ViewsCard } from "@/components/dashboard/views";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, Stat } from "@/components/ui/card";
-import { RailSkeleton } from "@/components/ui/empty-state";
-import {
-  CHART_COLORS,
-  chartAxis,
-  chartGrid,
-  chartTooltip,
-} from "@/components/charts/chart-theme";
 import { channelById } from "@/lib/mock-api/data/channels";
 import {
+  useAdminAnalytics,
   useAdminSummary,
   useAuditLog,
   useModerationQueue,
 } from "@/lib/mock-api/hooks";
-import { cn, compactNumber, formatCurrency, formatDate, relativeTime } from "@/lib/utils";
+import { compactNumber, formatCurrency, formatDate, formatNumber, relativeTime } from "@/lib/utils";
 
-const QUEUE_CARDS = [
-  {
-    key: "pendingContent" as const,
-    label: "Pending comments",
-    description: "Awaiting first review",
-    href: "/admin/reviews?queue=pending-review",
-    icon: <IconListCheck />,
-    tone: "pending",
-  },
-  {
-    key: "reportedContent" as const,
-    label: "Reported",
-    description: "Flagged by viewers",
-    href: "/admin/reviews?queue=reported",
-    icon: <IconFlag />,
-    tone: "warning",
-  },
-  {
-    key: "copyrightClaims" as const,
-    label: "Copyright claims",
-    description: "Rights disputes",
-    href: "/admin/reports",
-    icon: <IconCopyright />,
-    tone: "danger",
-  },
-  {
-    key: "liveIncidents" as const,
-    label: "Live incidents",
-    description: "Active streams needing attention",
-    href: "/admin/reviews?queue=live-incident",
-    icon: <IconBroadcast />,
-    tone: "live",
-  },
-  {
-    key: "campaignsAwaitingApproval" as const,
-    label: "Campaigns",
-    description: "Advertising awaiting approval",
-    href: "/admin/ads",
-    icon: <IconSpeakerphone />,
-    tone: "accent",
-  },
-];
+const QUEUES = [
+  { key: "pendingContent", label: "Pending comments", note: "Awaiting first review", href: "/admin/reviews?queue=pending-review" },
+  { key: "reportedContent", label: "Reported", note: "Flagged by viewers", href: "/admin/reviews?queue=reported" },
+  { key: "copyrightClaims", label: "Copyright claims", note: "Rights disputes", href: "/admin/reports", urgent: true },
+  { key: "liveIncidents", label: "Live incidents", note: "Active streams needing attention", href: "/admin/reviews?queue=live-incident", urgent: true },
+  { key: "campaignsAwaitingApproval", label: "Campaigns", note: "Advertising awaiting approval", href: "/admin/ads" },
+] as const;
+
+const SEVERITY_TONE = { critical: "danger", warning: "warning", notice: "info", info: "neutral" } as const;
 
 export default function AdminDashboardPage() {
-  const { data: summary, isLoading } = useAdminSummary();
-  const { data: queue = [] } = useModerationQueue();
-  const { data: audit = [] } = useAuditLog();
+  const { data: summary, isError: summaryUnavailable } = useAdminSummary();
+  // Shown while loading, and in place of figures this account is not allowed to see.
+  const blank = summaryUnavailable ? "—" : "…";
+  const { data: month, isError: viewsUnavailable } = useAdminAnalytics("28d");
+  const { data: year } = useAdminAnalytics("365d");
+  const { data: queue = [], isLoading: queueLoading, isError: queueUnavailable } = useModerationQueue();
+  const { data: audit = [], isLoading: auditLoading, isError: auditUnavailable } = useAuditLog();
 
-  const urgent = queue.filter(
-    (item) => item.status === "open" && (item.priority === "urgent" || item.priority === "high"),
-  );
+  const open = queue.filter((item) => item.status === "open");
+  const urgent = open.filter((item) => item.priority === "urgent" || item.priority === "high");
+  const total = (key: "reviews" | "reports") =>
+    summary?.trend.reduce((sum, day) => sum + day[key], 0) ?? 0;
 
   return (
-    <>
-      <PageHeader
-        title="Platform overview"
-        description="Moderation load, live operations and platform health."
-        actions={
-          <Button variant="primary" href="/admin/reviews">
-            <IconListCheck />
-            Open review queue
+    <DashboardPage>
+      <TitleBar title="Platform overview" subtitle="Moderation load, live operations and platform health.">
+        <RefreshButton />
+        <Button variant="primary" href="/admin/reviews">
+          <IconListCheck />
+          Open review queue
+        </Button>
+      </TitleBar>
+
+      <StatRow>
+        <StatCard
+          tone="deep"
+          icon={<IconCoin />}
+          value={summary ? formatCurrency(summary.revenue30d.amount, "AUD", { compact: true }) : blank}
+          label="Revenue, last 30 days"
+          note={
+            summary
+              ? `${formatCurrency(summary.payoutsDue.amount, "AUD", { compact: true })} in payouts due`
+              : summaryUnavailable
+                ? "Not available for this account"
+                : undefined
+          }
+          menu={[
+            { label: "Open finance", icon: <IconCoin />, href: "/admin/finance" },
+            { label: "Full analytics", icon: <IconChartBar />, href: "/admin/analytics" },
+          ]}
+        />
+        <ViewsCard month={month} year={year} unavailable={viewsUnavailable} />
+        <StatPair>
+          <MiniStat
+            tone="solid"
+            icon={<IconUsers />}
+            value={summary ? compactNumber(summary.totalUsers) : blank}
+            label="Total users"
+          />
+          <MiniStat
+            tone="plain"
+            icon={<IconBroadcast />}
+            value={summary ? String(summary.activeLiveEvents) : blank}
+            label="Live now"
+          />
+        </StatPair>
+      </StatRow>
+
+      <MainRow>
+        <ChartCard
+          title="Moderation load"
+          value={summary ? formatNumber(total("reviews") + total("reports")) : blank}
+          note="Reviews completed and new reports, last 30 days"
+        >
+          <BarChart
+            data={(summary?.trend ?? []).map((day) => ({
+              label: formatDate(day.date, "short"),
+              values: [day.reviews, day.reports],
+            }))}
+            series={["Reviews completed", "New reports"]}
+            totalLabel="Reviews and reports"
+            format={formatNumber}
+            formatAxis={compactNumber}
+            whole
+            emptyText={
+              summary
+                ? "No reviews or reports in the last 30 days."
+                : summaryUnavailable
+                  ? "Not available for this account."
+                  : "Loading…"
+            }
+          />
+        </ChartCard>
+        <SideList
+          title="Needs attention"
+          menu={[
+            { label: "Review queue", icon: <IconListCheck />, href: "/admin/reviews" },
+          ]}
+          highlight={{
+            title: "Open in the queue",
+            note: "High and urgent are listed below",
+            value: queueLoading ? "…" : queueUnavailable ? "—" : formatNumber(open.length),
+          }}
+          rows={urgent.slice(0, 6).map((item) => ({
+            id: item.id,
+            title: item.title,
+            note: [channelById(item.channelId)?.name, relativeTime(item.submittedAt)].filter(Boolean).join(", "),
+            tag: {
+              label: item.priority === "urgent" ? "Urgent" : "High",
+              tone: item.priority === "urgent" ? "danger" : "slow",
+            },
+            href: "/admin/reviews",
+          }))}
+          emptyText={
+            queueLoading
+              ? "Loading…"
+              : queueUnavailable
+                ? "The review queue is not available for this account."
+                : "Nothing urgent. The queue is under control."
+          }
+          viewAllHref="/admin/reviews"
+        />
+      </MainRow>
+
+      <Panel title="Waiting for a decision" note="Everything the team still has to look at" line={false}>
+        <Tiles
+          items={QUEUES.map((item) => ({
+            label: item.label,
+            value: summary ? formatNumber(summary[item.key]) : blank,
+            note: item.note,
+            href: item.href,
+            danger: "urgent" in item && (summary?.[item.key] ?? 0) > 0,
+          }))}
+        />
+      </Panel>
+
+      <Panel
+        title="Recent platform activity"
+        note="Every administrative action is recorded"
+        flush
+        tools={
+          <Button variant="secondary" href="/admin/audit-logs">
+            Full audit log
           </Button>
         }
-      />
-
-      <PageBody className="space-y-6">
-        {isLoading || !summary ? (
-          <RailSkeleton count={6} />
-        ) : (
-          <>
-            {/* Queue widgets */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-              {QUEUE_CARDS.map((card) => {
-                const value = summary[card.key];
-                return (
-                  <Link key={card.key} href={card.href}>
-                    <Card
-                      interactive
-                      className={cn(
-                        "h-full p-4",
-                        value > 0 && card.tone === "danger" && "border-danger/40",
-                        value > 0 && card.tone === "live" && "border-live/40",
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span
-                          className={cn(
-                            "flex size-8 items-center justify-center rounded-full [&_svg]:size-4",
-                            card.tone === "danger"
-                              ? "bg-danger/15 text-danger"
-                              : card.tone === "live"
-                                ? "bg-live-soft text-live"
-                                : card.tone === "warning"
-                                  ? "bg-warning/15 text-warning"
-                                  : card.tone === "info"
-                                    ? "bg-info/15 text-info"
-                                    : card.tone === "accent"
-                                      ? "bg-accent-soft text-accent"
-                                      : "bg-status-pending/15 text-status-pending",
-                          )}
-                        >
-                          {card.icon}
-                        </span>
-                        <span className="font-display text-2xl font-semibold text-fg nx-tnum">
-                          {value}
-                        </span>
-                      </div>
-                      <p className="mt-2.5 text-sm font-medium text-fg">{card.label}</p>
-                      <p className="mt-0.5 text-2xs leading-snug text-fg-subtle">
-                        {card.description}
-                      </p>
-                    </Card>
-                  </Link>
-                );
-              })}
-            </div>
-
-            {/* Platform stats */}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat
-                label="Total users"
-                value={compactNumber(summary.totalUsers)}
-                icon={<IconUsers />}
-              />
-              <Stat
-                label="Live now"
-                value={String(summary.activeLiveEvents)}
-                icon={<IconBroadcast />}
-              />
-              <Stat
-                label="Revenue (30d)"
-                value={formatCurrency(summary.revenue30d.amount, "AUD", {
-                  compact: true,
-                })}
-                icon={<IconCoin />}
-              />
-              <Stat
-                label="Payouts due"
-                value={formatCurrency(summary.payoutsDue.amount, "AUD", {
-                  compact: true,
-                })}
-              />
-            </div>
-
-            <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-              <Card>
-                <CardHeader
-                  title="Moderation load"
-                  description="Reviews completed and new reports, last 30 days"
-                />
-                <CardBody>
-                  <div className="h-64">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={summary.trend}>
-                        <CartesianGrid {...chartGrid} />
-                        <XAxis
-                          dataKey="date"
-                          {...chartAxis}
-                          tickFormatter={(value: string) => formatDate(value, "short")}
-                          minTickGap={28}
-                        />
-                        <YAxis {...chartAxis} width={36} />
-                        <Tooltip
-                          {...chartTooltip}
-                          labelFormatter={(value) => formatDate(String(value), "long")}
-                        />
-                        <Bar
-                          dataKey="reviews"
-                          name="Reviews completed"
-                          fill={CHART_COLORS[2]}
-                          radius={[3, 3, 0, 0]}
-                        />
-                        <Bar
-                          dataKey="reports"
-                          name="New reports"
-                          fill={CHART_COLORS[0]}
-                          radius={[3, 3, 0, 0]}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </CardBody>
-              </Card>
-
-              <Card>
-                <CardHeader
-                  title="Needs attention"
-                  description="High and urgent priority, still open"
-                  action={
-                    <Button variant="ghost" size="sm" href="/admin/reviews">
-                      All
-                    </Button>
-                  }
-                />
-                <CardBody className="p-0">
-                  {urgent.length === 0 ? (
-                    <p className="p-5 text-sm text-fg-subtle">
-                      Nothing urgent. The queue is under control.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-border">
-                      {urgent.map((item) => {
-                        const channel = channelById(item.channelId);
-                        return (
-                          <li key={item.id}>
-                            <Link
-                              href="/admin/reviews"
-                              className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-2"
-                            >
-                              <span
-                                className={cn(
-                                  "mt-1 size-2 shrink-0 rounded-full",
-                                  item.priority === "urgent" ? "bg-live" : "bg-warning",
-                                )}
-                              />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm text-fg">
-                                  {item.title}
-                                </span>
-                                <span className="mt-0.5 block text-2xs text-fg-subtle">
-                                  {channel?.name} · {relativeTime(item.submittedAt)}
-                                </span>
-                              </span>
-                              <Badge
-                                tone={item.priority === "urgent" ? "danger" : "warning"}
-                                size="sm"
-                              >
-                                {item.priority}
-                              </Badge>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </CardBody>
-              </Card>
-            </div>
-
-            {/* Recent audit */}
-            <Card>
-              <CardHeader
-                title="Recent platform activity"
-                description="Every administrative action is recorded"
-                action={
-                  <Button variant="ghost" size="sm" href="/admin/audit-logs">
-                    Full audit log
-                  </Button>
-                }
-              />
-              <CardBody className="p-0">
-                <ul className="divide-y divide-border">
-                  {audit.slice(0, 8).map((entry) => (
-                    <li key={entry.id} className="flex items-start gap-3 px-5 py-3">
-                      <span
-                        className={cn(
-                          "mt-1 size-2 shrink-0 rounded-full",
-                          entry.severity === "critical"
-                            ? "bg-danger"
-                            : entry.severity === "warning"
-                              ? "bg-warning"
-                              : entry.severity === "notice"
-                                ? "bg-info"
-                                : "bg-fg-subtle",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <code className="font-mono text-xs text-accent">
-                            {entry.action}
-                          </code>
-                          <span className="text-2xs text-fg-subtle">
-                            {entry.actor} · {relativeTime(entry.createdAt)}
-                          </span>
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-relaxed text-fg-muted">
-                          {entry.reason}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </CardBody>
-            </Card>
-          </>
-        )}
-      </PageBody>
-    </>
+      >
+        <DataTable
+          rows={audit.slice(0, 8)}
+          rowKey={(entry) => entry.id}
+          emptyText={
+            auditLoading
+              ? "Loading…"
+              : auditUnavailable
+                ? "The audit log is not available for this account."
+                : "No activity yet."
+          }
+          columns={[
+            { key: "action", label: "Action", render: (entry) => <code className="font-mono text-sm text-accent">{entry.action}</code> },
+            { key: "reason", label: "Reason", render: (entry) => <span className="line-clamp-2 min-w-48 max-w-xl">{entry.reason}</span> },
+            { key: "actor", label: "By", render: (entry) => entry.actor },
+            { key: "when", label: "When", render: (entry) => <span className="whitespace-nowrap">{relativeTime(entry.createdAt)}</span> },
+            {
+              key: "severity",
+              label: "Severity",
+              render: (entry) => (
+                <Badge tone={SEVERITY_TONE[entry.severity]} className="capitalize">
+                  {entry.severity}
+                </Badge>
+              ),
+            },
+          ]}
+        />
+      </Panel>
+    </DashboardPage>
   );
 }

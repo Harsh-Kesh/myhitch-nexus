@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSaveWatchProgress } from "@/lib/mock-api/hooks";
 import type { Entitlement, Video } from "@/lib/mock-api/types";
+import { usePlaybackPreference } from "@/lib/playback-preferences";
 import { clamp, cn, formatCurrency, formatDuration } from "@/lib/utils";
 import { AdPreroll } from "./ad-preroll";
 import { BlockedSurface, PaywallSurface } from "./video-player";
@@ -30,6 +31,8 @@ export interface AudioPlayerProps {
   video: Video;
   entitlement: Entitlement;
   resumeAt?: number;
+  /** The link an uploaded title plays from, once it has been asked for. */
+  media?: { url: string | null; pending: boolean; failed: boolean; renew: () => void };
   onRequestPurchase?: () => void;
   onCommerceClick?: (linkId: string) => void;
   className?: string;
@@ -44,11 +47,13 @@ export function AudioPlayer({
   video,
   entitlement,
   resumeAt = 0,
+  media,
   onRequestPurchase,
   onCommerceClick,
   className,
 }: AudioPlayerProps) {
   const audioRef = React.useRef<HTMLAudioElement>(null);
+  const [dataSaver] = usePlaybackPreference("dataSaver");
   const saveProgress = useSaveWatchProgress();
 
   const [started, setStarted] = React.useState(false);
@@ -59,12 +64,16 @@ export function AudioPlayer({
   const adShownRef = React.useRef(false);
 
   const previewLimit =
-    !entitlement.granted && entitlement.reason === "preview"
+    !entitlement.granted && entitlement.reason === "preview" && !video.uploaded
       ? (entitlement.previewSeconds ?? 120)
       : undefined;
 
+  const source = media?.url || video.sampleSrc || undefined;
   const [state, controls] = usePlayback({
     videoRef: audioRef,
+    hasFile: Boolean(source),
+    filePending: media?.pending,
+    uploaded: Boolean(media?.url),
     duration: video.durationSeconds,
     startAt: showResume ? 0 : resumeAt,
     limitSeconds: previewLimit,
@@ -115,7 +124,7 @@ export function AudioPlayer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [started, controls]);
 
-  if (video.processingStatus === "awaiting_transcode") {
+  if (video.processingStatus === "awaiting_transcode" && !video.uploaded) {
     return (
       <BlockedSurface
         video={video}
@@ -219,12 +228,12 @@ export function AudioPlayer({
         />
       </div>
 
-      <audio ref={audioRef} preload="metadata" src={video.sampleSrc} onClick={controls.toggle} />
+      <audio ref={audioRef} preload={dataSaver ? "none" : "metadata"} src={source} onClick={controls.toggle} />
 
       {state.simulated ? (
         <div className="pointer-events-none absolute right-3 top-3">
           <Badge tone="outline" size="sm" className="bg-black/55 backdrop-blur-sm">
-            Simulated playback — no media file
+            Demo title, no sound file
           </Badge>
         </div>
       ) : null}

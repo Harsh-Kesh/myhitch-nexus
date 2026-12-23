@@ -130,7 +130,7 @@ export default function SponsorshipListingEditorPage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         {listing.status === "changes_requested" && listing.reviewerNotes ? (
           <Card className="border-warning/30 bg-warning/5">
             <CardBody>

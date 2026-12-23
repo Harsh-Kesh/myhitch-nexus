@@ -29,11 +29,11 @@ declare global {
  * A small pool also stops waiting for a free connection after 15s: hubWallet's purchase
  * transaction looks up entitlement on a second connection, so two at once could otherwise
  * wait on each other forever. */
-function poolLimits(): { max: number; connectionTimeoutMillis?: number } {
+function poolLimits(): { max: number; min: number; connectionTimeoutMillis?: number } {
   const value = Number(process.env.DATABASE_POOL_MAX);
   return Number.isInteger(value) && value > 0
-    ? { max: value, connectionTimeoutMillis: 15_000 }
-    : { max: 10 };
+    ? { max: value, min: Math.min(2, value), connectionTimeoutMillis: 15_000 }
+    : { max: 10, min: 2 };
 }
 
 function createPool(): Pool {
@@ -44,6 +44,11 @@ function createPool(): Pool {
   return new Pool({
     connectionString,
     ssl: { rejectUnauthorized: false },
+    // Opening a connection takes several trips to the database, so the first visitor after
+    // a quiet moment used to wait about a second longer than everyone else. Two stay open;
+    // the rest close after half a minute, well within what the database allows.
+    idleTimeoutMillis: 30_000,
+    keepAlive: true,
     ...poolLimits(),
   });
 }

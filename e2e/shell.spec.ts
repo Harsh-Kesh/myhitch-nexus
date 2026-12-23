@@ -64,16 +64,14 @@ test.describe("Navigation", () => {
     await login(page);
     await page.goto("/admin/reviews/");
 
-    // The workspace rail is behind a toggle on small screens. Wait for one
-    // of the two states rather than a single isVisible() snapshot — right
-    // after navigation the boot splash can still be up, during which neither
-    // is visible yet.
+    // On small screens the menu slides in from the toggle, which is always there.
     const railToggle = page.getByRole("button", {
-      name: "Open workspace navigation",
+      name: "Menu",
+      exact: true,
     });
     const backLink = page.getByRole("link", { name: /Back to Nexus/ });
-    await expect(railToggle.or(backLink)).toBeVisible();
-    if (await railToggle.isVisible()) await railToggle.click();
+    await expect(railToggle).toBeVisible();
+    if (!(await backLink.isVisible())) await railToggle.click();
 
     await backLink.click();
     await expect(

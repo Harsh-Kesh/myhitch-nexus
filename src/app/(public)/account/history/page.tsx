@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState, RailSkeleton } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/field";
+import { ConfirmModal } from "@/components/ui/modal";
 import { ProgressBar } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/video/video-card";
 import {
+  useClearWatchHistory,
   useContinueWatching,
   useCurrentUser,
   useUpdateUser,
@@ -22,6 +24,8 @@ export default function HistoryPage() {
   const { data: user } = useCurrentUser();
   const updateUser = useUpdateUser();
   const { toast } = useToast();
+  const clearHistory = useClearWatchHistory();
+  const [confirming, setConfirming] = React.useState(false);
 
   const inProgress = history.filter((entry) => !entry.progress.completed);
   const completed = history.filter((entry) => entry.progress.completed);
@@ -60,13 +64,8 @@ export default function HistoryPage() {
             <Button
               variant="danger"
               size="sm"
-              onClick={() =>
-                toast({
-                  title: "History cleared",
-                  description: "Mock action — the fixture data reseeds on reload.",
-                  tone: "warning",
-                })
-              }
+              disabled={history.length === 0}
+              onClick={() => setConfirming(true)}
             >
               <IconTrash />
               Clear all watch history
@@ -74,6 +73,27 @@ export default function HistoryPage() {
           </div>
         </CardBody>
       </Card>
+
+      <ConfirmModal
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        loading={clearHistory.isPending}
+        onConfirm={() =>
+          clearHistory.mutate(undefined, {
+            onSuccess: () => {
+              setConfirming(false);
+              toast({ title: "History cleared" });
+            },
+            onError: (error) => {
+              setConfirming(false);
+              toast({ title: "Your history wasn't cleared", description: error.message, tone: "error" });
+            },
+          })
+        }
+        title="Clear all watch history?"
+        description="Everything on this page goes, along with your place in each title. You can't get it back."
+        confirmLabel="Clear history"
+      />
 
       {history.length === 0 ? (
         <EmptyState

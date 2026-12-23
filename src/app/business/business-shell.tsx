@@ -12,8 +12,18 @@ import {
   IconUsers,
   IconVideo,
 } from "@tabler/icons-react";
-import { WorkspaceShell } from "@/components/layout/workspace-shell";
-import { useCampaigns, useChannel, useCurrentUser, useLeads, useOwnedChannelId } from "@/lib/mock-api/hooks";
+import { useDashboardSearch } from "@/components/dashboard/use-dashboard-search";
+import { WorkspaceShell, navEntries, type WorkspaceNavGroup } from "@/components/layout/workspace-shell";
+import {
+  useCampaigns,
+  useChannel,
+  useChannelVideos,
+  useCurrentUser,
+  useLeads,
+  useOwnedChannelId,
+  useProductLinks,
+} from "@/lib/mock-api/hooks";
+import { titleCase } from "@/lib/utils";
 
 export function BusinessShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -22,6 +32,17 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
   const { data: channel } = useChannel(channelId ?? "");
   const { data: leads = [] } = useLeads(channelId ?? "");
   const { data: campaigns = [] } = useCampaigns(channelId ?? "");
+
+  const { active: searching, bind: bindSearch } = useDashboardSearch("Search videos, campaigns and leads", [
+    "Videos",
+    "Campaigns",
+    "Leads",
+    "Products",
+    "Pages",
+  ]);
+  const searchId = searching ? (channelId ?? "") : "";
+  const { data: videos = [], isFetching: videosLoading } = useChannelVideos(searchId, true);
+  const { data: products = [], isFetching: productsLoading } = useProductLinks(searchId);
 
   const newLeads = leads.filter((lead) => lead.status === "new").length;
   const pendingCampaigns = campaigns.filter((c) => c.status === "pending").length;
@@ -44,6 +65,90 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
 
   if (isUserLoading || !channelId) return null;
 
+  const groups: WorkspaceNavGroup[] = [
+    {
+      items: [
+        {
+          href: "/business/channel",
+          label: "Channel",
+          icon: <IconBuildingStore />,
+        },
+        { href: "/business/videos", label: "Videos", icon: <IconVideo /> },
+      ],
+    },
+    {
+      title: "Advertising",
+      items: [
+        {
+          href: "/business/campaigns",
+          label: "Campaigns",
+          icon: <IconSpeakerphone />,
+          badge: pendingCampaigns,
+        },
+      ],
+    },
+    {
+      title: "Commerce",
+      items: [
+        {
+          href: "/business/product-links",
+          label: "Product links",
+          icon: <IconLink />,
+        },
+        {
+          href: "/business/leads",
+          label: "Leads",
+          icon: <IconUsers />,
+          badge: newLeads,
+        },
+        {
+          href: "/business/sponsors",
+          label: "Sponsors and partners",
+          icon: <IconSpeakerphone />,
+        },
+      ],
+    },
+    {
+      title: "Measure",
+      items: [
+        {
+          href: "/business/analytics",
+          label: "Analytics",
+          icon: <IconChartHistogram />,
+        },
+        {
+          href: "/business/billing",
+          label: "Billing",
+          icon: <IconCreditCard />,
+        },
+      ],
+    },
+    {
+      title: "Configure",
+      items: [
+        {
+          href: "/business/team",
+          label: "Team members",
+          icon: <IconUsers />,
+        },
+      ],
+    },
+    ...(isEnterprise
+      ? [
+          {
+            title: "Enterprise",
+            items: [
+              {
+                href: "/business/enterprise",
+                label: "Enterprise & API",
+                icon: <IconKey />,
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
+
   return (
     <WorkspaceShell
       workspace={{
@@ -52,89 +157,42 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
         href: "/business/channel",
       }}
       accentLabel="Business"
-      groups={[
-        {
-          items: [
-            {
-              href: "/business/channel",
-              label: "Channel",
-              icon: <IconBuildingStore />,
-            },
-            { href: "/business/videos", label: "Videos", icon: <IconVideo /> },
-          ],
-        },
-        {
-          title: "Advertising",
-          items: [
-            {
-              href: "/business/campaigns",
-              label: "Campaigns",
-              icon: <IconSpeakerphone />,
-              badge: pendingCampaigns,
-            },
-          ],
-        },
-        {
-          title: "Commerce",
-          items: [
-            {
-              href: "/business/product-links",
-              label: "Product links",
-              icon: <IconLink />,
-            },
-            {
-              href: "/business/leads",
-              label: "Leads",
-              icon: <IconUsers />,
-              badge: newLeads,
-            },
-            {
-              href: "/business/sponsors",
-              label: "Sponsors and partners",
-              icon: <IconSpeakerphone />,
-            },
-          ],
-        },
-        {
-          title: "Measure",
-          items: [
-            {
-              href: "/business/analytics",
-              label: "Analytics",
-              icon: <IconChartHistogram />,
-            },
-            {
-              href: "/business/billing",
-              label: "Billing",
-              icon: <IconCreditCard />,
-            },
-          ],
-        },
-        {
-          title: "Configure",
-          items: [
-            {
-              href: "/business/team",
-              label: "Team members",
-              icon: <IconUsers />,
-            },
-          ],
-        },
-        ...(isEnterprise
-          ? [
-              {
-                title: "Enterprise",
-                items: [
-                  {
-                    href: "/business/enterprise",
-                    label: "Enterprise & API",
-                    icon: <IconKey />,
-                  },
-                ],
-              },
-            ]
-          : []),
-      ]}
+      groups={groups}
+      search={bindSearch(
+        [
+          ...videos.map((video) => ({
+            id: video.id,
+            title: video.title,
+            note: titleCase(video.status),
+            group: "Videos",
+            // Only a published video has a page to open; the rest are in the videos list.
+            href: video.status === "published" ? `/video/${video.id}` : `/business/videos?q=${encodeURIComponent(video.title)}`,
+          })),
+          ...campaigns.map((campaign) => ({
+            id: campaign.id,
+            title: campaign.name,
+            note: titleCase(campaign.status),
+            group: "Campaigns",
+            href: "/business/campaigns",
+          })),
+          ...leads.map((lead) => ({
+            id: lead.id,
+            title: lead.name,
+            note: titleCase(lead.status),
+            keywords: `${lead.company} ${lead.email}`,
+            group: "Leads",
+            href: "/business/leads",
+          })),
+          ...products.map((product) => ({
+            id: product.id,
+            title: product.productName,
+            group: "Products",
+            href: "/business/product-links",
+          })),
+          ...navEntries(groups),
+        ],
+        videosLoading || productsLoading,
+      )}
     >
       {children}
     </WorkspaceShell>

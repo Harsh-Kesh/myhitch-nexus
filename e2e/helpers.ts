@@ -99,3 +99,18 @@ export async function deleteTestCategory(name: string): Promise<void> {
     await client.end();
   }
 }
+
+/** One statement against the same database the site under test uses. For setting up something no
+ * page can, such as a video that is waiting for approval; put back whatever it changes. */
+export async function runSql<T extends Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const client = new Client({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false },
+  });
+  await client.connect();
+  try {
+    return (await client.query<T>(sql, params)).rows;
+  } finally {
+    await client.end();
+  }
+}

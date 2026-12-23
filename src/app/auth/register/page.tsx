@@ -360,7 +360,7 @@ export default function RegisterPage() {
               <Button
                 variant="secondary"
                 onClick={() =>
-                  toast({ title: "Social sign-up is a UI demonstration", tone: "info" })
+                  toast({ title: "Google sign-up isn't available yet", description: "Use your email below.", tone: "info" })
                 }
               >
                 <IconBrandGoogle />
@@ -369,7 +369,7 @@ export default function RegisterPage() {
               <Button
                 variant="secondary"
                 onClick={() =>
-                  toast({ title: "Social sign-up is a UI demonstration", tone: "info" })
+                  toast({ title: "Apple sign-up isn't available yet", description: "Use your email below.", tone: "info" })
                 }
               >
                 <IconBrandApple />
@@ -492,9 +492,9 @@ export default function RegisterPage() {
         {currentStep.id === "verify" ? (
           <div className="space-y-4">
             <p className="rounded border border-info/30 bg-info/10 px-3.5 py-3 text-sm text-fg-muted">
-              Mock verification: the code is always{" "}
-              <span className="font-mono font-semibold text-fg">000000</span>. No
-              email or SMS is sent.
+              Nexus doesn&rsquo;t send codes yet. Check that your email and mobile below are
+              right, then enter{" "}
+              <span className="font-mono font-semibold text-fg">000000</span> for each.
             </p>
 
             <OtpBlock
@@ -506,11 +506,11 @@ export default function RegisterPage() {
               onVerify={() => {
                 if (emailCode.replace(/\s/g, "") === "000000") {
                   setEmailVerified(true);
-                  toast({ title: "Email verified" });
+                  toast({ title: "Email confirmed" });
                 } else {
                   toast({
                     title: "Incorrect code",
-                    description: "Use 000000 in this prototype.",
+                    description: "Enter 000000 to confirm.",
                     tone: "error",
                   });
                 }
@@ -526,11 +526,11 @@ export default function RegisterPage() {
               onVerify={() => {
                 if (mobileCode.replace(/\s/g, "") === "000000") {
                   setMobileVerified(true);
-                  toast({ title: "Mobile verified" });
+                  toast({ title: "Mobile confirmed" });
                 } else {
                   toast({
                     title: "Incorrect code",
-                    description: "Use 000000 in this prototype.",
+                    description: "Enter 000000 to confirm.",
                     tone: "error",
                   });
                 }
@@ -544,14 +544,16 @@ export default function RegisterPage() {
           <div className="space-y-4">
             <p className="text-sm text-fg-muted">
               {roleConfig.title} accounts can spend money and publish on behalf of
-              an organisation, so multi-factor authentication is required.
+              an organisation, so they will need a second step at sign-in. It isn&rsquo;t
+              switched on yet: choose how you want to get your code, and we&rsquo;ll ask you
+              to set it up when it is.
             </p>
 
             <Switch
               checked={mfaEnabled}
               onCheckedChange={setMfaEnabled}
               label="Enable multi-factor authentication"
-              description="You will be asked for a second factor when signing in on a new device."
+              description="We'll ask you to set it up as soon as it's available."
             />
 
             {mfaEnabled ? (
@@ -584,32 +586,6 @@ export default function RegisterPage() {
                   />
                 ))}
 
-                {mfaMethod === "app" ? (
-                  <Card className="mt-3">
-                    <CardBody className="flex flex-wrap items-center gap-4">
-                      <div
-                        aria-hidden
-                        className="size-24 shrink-0 rounded"
-                        style={{
-                          backgroundImage:
-                            "repeating-conic-gradient(rgb(var(--nx-fg)) 0% 25%, rgb(var(--nx-surface-3)) 0% 50%)",
-                          backgroundSize: "12px 12px",
-                        }}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-fg">
-                          Scan this code
-                        </p>
-                        <p className="mt-1 text-xs text-fg-muted">
-                          Or enter the setup key manually:
-                        </p>
-                        <code className="mt-1.5 block break-all font-mono text-xs text-accent">
-                          NXUS-4K2P-9T7Q-MOCK-ONLY
-                        </code>
-                      </div>
-                    </CardBody>
-                  </Card>
-                ) : null}
               </div>
             ) : null}
           </div>
@@ -870,9 +846,8 @@ export default function RegisterPage() {
             </Card>
 
             <p className="text-xs leading-relaxed text-fg-subtle">
-              This creates a real account you can sign back into. Document
-              verification, fraud detection and multi-factor enrollment are not
-              yet live in this build.
+              Creating the account signs you in straight away. You can change any of this
+              later in Settings.
             </p>
           </div>
         ) : null}
@@ -967,7 +942,7 @@ function OtpBlock({
           <div className="min-w-0">
             <p className="text-sm font-medium text-fg">{label}</p>
             <p className="mt-0.5 truncate text-xs text-fg-muted">
-              Code sent to {target}
+              {target}
             </p>
           </div>
           {verified ? (
@@ -991,9 +966,6 @@ function OtpBlock({
             />
             <Button variant="secondary" onClick={onVerify}>
               Verify
-            </Button>
-            <Button variant="link" size="sm" className="ml-auto">
-              Resend
             </Button>
           </div>
         ) : null}

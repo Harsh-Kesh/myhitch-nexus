@@ -13,6 +13,8 @@ import {
 } from "@tabler/icons-react";
 import Link from "next/link";
 import * as React from "react";
+import { Filters, SearchField } from "@/components/dashboard/dashboard";
+import { useListQuery } from "@/components/dashboard/use-list-query";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,18 +22,19 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { EmptyState, TableSkeleton } from "@/components/ui/empty-state";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
-import { Modal } from "@/components/ui/modal";
+import { ConfirmModal, Modal } from "@/components/ui/modal";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import {
   useCategories,
   useChannelVideos,
+  useDeleteVideo,
   useOwnedChannelId,
   useUpdateVideoDetails,
   useUpdateVideoStatus,
 } from "@/lib/mock-api/hooks";
-import type { VideoDetailsPatch } from "@/lib/mock-api";
+import { looksLikeRealId, type VideoDetailsPatch } from "@/lib/mock-api";
 import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
 import type { AccessModel, AgeRating, ContentStatus, Video } from "@/lib/mock-api/types";
 import { artworkStyle } from "@/lib/artwork";
@@ -63,10 +66,21 @@ export default function StudioContentPage() {
   const { toast } = useToast();
 
   const [tab, setTab] = React.useState<"all" | ContentStatus>("all");
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListQuery();
   const [selected, setSelected] = React.useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = React.useState<ContentStatus>("published");
   const [editingVideo, setEditingVideo] = React.useState<Video | null>(null);
+  const [deletingVideo, setDeletingVideo] = React.useState<Video | null>(null);
+  const deleteVideo = useDeleteVideo();
+
+  const moveTo = (videoId: string, status: ContentStatus) =>
+    updateStatus.mutate(
+      { videoId, status },
+      {
+        onSuccess: () => toast({ title: status === "archived" ? "Archived" : `Moved to ${status}` }),
+        onError: (error) => toast({ title: "The status didn't change", description: error.message, tone: "error" }),
+      },
+    );
 
   const counts = React.useMemo(() => {
     const map: Record<string, number> = {};
@@ -86,7 +100,8 @@ export default function StudioContentPage() {
       header: "Video",
       sortValue: (row) => row.title,
       cell: (row) => (
-        <div className="flex items-center gap-3">
+        // Stacked on a phone, so the row's own menu stays on the screen.
+        <div className="flex items-center gap-3 max-sm:w-24 max-sm:flex-col max-sm:items-start max-sm:gap-1.5">
           <span
             aria-hidden
             className="relative h-10 w-[4.5rem] shrink-0 rounded"
@@ -96,10 +111,10 @@ export default function StudioContentPage() {
               {formatDuration(row.durationSeconds)}
             </span>
           </span>
-          <span className="min-w-0">
+          <span className="min-w-0 max-sm:w-full">
             <Link
               href={`/video/${row.id}`}
-              className="block truncate font-medium text-fg transition-colors hover:text-accent"
+              className="block truncate font-medium text-fg transition-colors hover:text-accent max-sm:line-clamp-2 max-sm:whitespace-normal"
             >
               {row.title}
             </Link>
@@ -159,6 +174,7 @@ export default function StudioContentPage() {
       key: "views",
       header: "Views",
       align: "right",
+      hideOnPhone: true,
       sortValue: (row) => row.views,
       cell: (row) => <span className="nx-tnum text-fg">{compactNumber(row.views)}</span>,
     },
@@ -214,13 +230,12 @@ export default function StudioContentPage() {
                 case "scheduled": valid = ["private", "unlisted", "published", "draft"]; break;
                 case "archived": valid = ["private", "unlisted"]; break;
               }
+              // Scheduling needs a date, which only the upload steps ask for.
+              if (looksLikeRealId(row.id)) valid = valid.filter((status) => status !== "scheduled");
               return valid.map((status) => (
                 <MenuItem
                   key={status}
-                  onClick={() => {
-                    updateStatus.mutate({ videoId: row.id, status });
-                    toast({ title: `Moved to ${status}` });
-                  }}
+                  onClick={() => moveTo(row.id, status)}
                 >
                   {status}
                 </MenuItem>
@@ -231,10 +246,7 @@ export default function StudioContentPage() {
                 <MenuSeparator />
                 <MenuItem
                   icon={<IconArchive />}
-                  onClick={() => {
-                    updateStatus.mutate({ videoId: row.id, status: "archived" });
-                    toast({ title: "Archived" });
-                  }}
+                  onClick={() => moveTo(row.id, "archived")}
                 >
                   Archive
                 </MenuItem>
@@ -244,13 +256,7 @@ export default function StudioContentPage() {
             <MenuItem
               danger
               icon={<IconTrash />}
-            onClick={() =>
-              toast({
-                title: "Delete requires confirmation",
-                description: "Mock action — nothing is removed.",
-                tone: "warning",
-              })
-            }
+            onClick={() => setDeletingVideo(row)}
           >
             Delete
           </MenuItem>
@@ -272,7 +278,7 @@ export default function StudioContentPage() {
         }
       />
 
-      <PageBody className="space-y-4">
+      <PageBody>
         <Tabs
           value={tab}
           onChange={(value) => setTab(value as typeof tab)}
@@ -287,13 +293,12 @@ export default function StudioContentPage() {
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
+        <Filters>
+          <SearchField
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search your content"
-            className="max-w-xs"
-            sizeVariant="sm"
+            aria-label="Search your content"
           />
           {selected.length > 0 ? (
             <div className="ml-auto flex flex-wrap items-center gap-2 rounded border border-border bg-surface-2 px-2.5 py-1.5">
@@ -333,7 +338,7 @@ export default function StudioContentPage() {
               </Button>
             </div>
           ) : null}
-        </div>
+        </Filters>
 
         {isLoading ? (
           <TableSkeleton rows={8} cols={6} />
@@ -365,6 +370,23 @@ export default function StudioContentPage() {
           />
         )}
       </PageBody>
+
+      <ConfirmModal
+        open={deletingVideo !== null}
+        onClose={() => setDeletingVideo(null)}
+        loading={deleteVideo.isPending}
+        onConfirm={() => {
+          if (!deletingVideo) return;
+          deleteVideo.mutate(deletingVideo.id, {
+            onSuccess: () => toast({ title: "Video deleted" }),
+            onError: (error) => toast({ title: "The video wasn't deleted", description: error.message, tone: "error" }),
+            onSettled: () => setDeletingVideo(null),
+          });
+        }}
+        title={`Delete "${deletingVideo?.title ?? ""}"?`}
+        description="The video, its comments and its views are removed for good. To take it down and keep it, archive it instead."
+        confirmLabel="Delete video"
+      />
 
       {editingVideo ? (
         <EditDetailsModal

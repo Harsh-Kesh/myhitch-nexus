@@ -28,7 +28,7 @@ export default function BusinessTeamPage() {
 
   const fetchTeam = React.useCallback(async () => {
     try {
-      const res = await fetch("/api/business/team");
+      const res = await fetch("/api/business/team/");
       if (!res.ok) throw new Error("Failed to load team");
       const json = await res.json();
       setData(json);
@@ -53,7 +53,7 @@ export default function BusinessTeamPage() {
 
     setInviting(true);
     try {
-      const res = await fetch("/api/business/team", {
+      const res = await fetch("/api/business/team/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
@@ -85,7 +85,7 @@ export default function BusinessTeamPage() {
   const handleRevoke = async (inviteId: string) => {
     setActionInProgress(inviteId);
     try {
-      const res = await fetch(`/api/business/team/invite/${inviteId}`, {
+      const res = await fetch(`/api/business/team/invite/${inviteId}/`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -114,7 +114,7 @@ export default function BusinessTeamPage() {
     }
     setActionInProgress(membershipId);
     try {
-      const res = await fetch(`/api/business/team/member/${membershipId}`, {
+      const res = await fetch(`/api/business/team/member/${membershipId}/`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -164,7 +164,7 @@ export default function BusinessTeamPage() {
         description="Manage your business team seats and invite colleagues to collaborate."
       />
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {/* Seat Usage Overview */}
         <Card>
           <CardBody>
@@ -296,7 +296,7 @@ export default function BusinessTeamPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-border text-xs uppercase text-fg-subtle">
+                    <tr className="border-b border-border text-[0.8125rem] text-fg-muted">
                       <th className="pb-3 font-medium">User</th>
                       <th className="pb-3 font-medium">Role</th>
                       <th className="pb-3 font-medium">Joined</th>
@@ -377,7 +377,7 @@ export default function BusinessTeamPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-border text-xs uppercase text-fg-subtle">
+                    <tr className="border-b border-border text-[0.8125rem] text-fg-muted">
                       <th className="pb-3 font-medium">Recipient</th>
                       <th className="pb-3 font-medium">Invited Role</th>
                       <th className="pb-3 font-medium">Expires</th>

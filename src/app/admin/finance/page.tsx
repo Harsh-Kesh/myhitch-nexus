@@ -1,6 +1,11 @@
 "use client";
 
-import { IconCoin, IconDownload, IconWallet } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCoin,
+  IconDownload,
+  IconWallet,
+} from "@tabler/icons-react";
 import * as React from "react";
 import {
   Bar,
@@ -124,7 +129,7 @@ export default function AdminFinancePage() {
     <>
       <PageHeader
         title="Finance"
-        description="Real platform revenue and creator payout status — Stripe Checkout and Stripe Connect, live."
+        description="What Nexus has earned, and what creators are owed."
         actions={
           <Button
             variant="secondary"
@@ -157,7 +162,7 @@ export default function AdminFinancePage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             label="Gross revenue (30d)"
@@ -165,6 +170,7 @@ export default function AdminFinancePage() {
             icon={<IconCoin />}
           />
           <Stat
+            icon={<IconCoin />}
             label="Platform revenue (30d)"
             value={formatCurrency(platform?.commission30dMinor ?? 0, "AUD", { compact: true })}
             hint="Commission + subscriptions"
@@ -176,6 +182,7 @@ export default function AdminFinancePage() {
             hint="Owed to creators, all-time"
           />
           <Stat
+            icon={<IconAlertTriangle />}
             label="Failed payouts"
             value={String(data?.failedPayoutCount ?? 0)}
             invertDelta
@@ -216,7 +223,7 @@ export default function AdminFinancePage() {
               <EmptyState
                 compact
                 title="No organisations with revenue yet"
-                description="Real purchases, subscriptions or memberships will show up here as they happen."
+                description="Purchases, subscriptions and memberships show up here as they happen."
               />
             ) : (
               <DataTable

@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  IconCircleCheck,
   IconClipboardList,
+  IconClock,
   IconCopy,
   IconDownload,
   IconExternalLink,
@@ -13,6 +15,7 @@ import {
   IconServer,
   IconSettings,
   IconShieldCheck,
+  IconTransfer,
   IconTrash,
   IconVideo,
 } from "@tabler/icons-react";
@@ -170,12 +173,12 @@ export default function EnterpriseHubPage() {
     setLoading(true);
     try {
       const [resReviews, resTransfers, resKeys, resAudit, resSso, resTickets] = await Promise.all([
-        fetch("/api/enterprise/reviews").then((r) => r.json()),
-        fetch("/api/enterprise/transfers").then((r) => r.json()),
-        fetch("/api/enterprise/keys").then((r) => r.json()),
-        fetch("/api/enterprise/audit-logs").then((r) => r.json()),
-        fetch("/api/enterprise/sso").then((r) => r.json()),
-        fetch("/api/business/support").then((r) => r.json()),
+        fetch("/api/enterprise/reviews/").then((r) => r.json()),
+        fetch("/api/enterprise/transfers/").then((r) => r.json()),
+        fetch("/api/enterprise/keys/").then((r) => r.json()),
+        fetch("/api/enterprise/audit-logs/").then((r) => r.json()),
+        fetch("/api/enterprise/sso/").then((r) => r.json()),
+        fetch("/api/business/support/").then((r) => r.json()),
       ]);
 
       if (resReviews.reviews) setReviews(resReviews.reviews);
@@ -212,7 +215,7 @@ export default function EnterpriseHubPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch("/api/enterprise/reviews", {
+      const res = await fetch("/api/enterprise/reviews/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(reviewForm),
@@ -245,7 +248,7 @@ export default function EnterpriseHubPage() {
     setSubmitting(true);
     setTransferUploading(true);
     try {
-      const urlRes = await fetch("/api/enterprise/transfers/upload-url", {
+      const urlRes = await fetch("/api/enterprise/transfers/upload-url/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fileName: transferFile.name, fileSizeBytes: transferFile.size }),
@@ -256,7 +259,7 @@ export default function EnterpriseHubPage() {
       const putRes = await fetch(urlData.signedUrl, { method: "PUT", body: transferFile });
       if (!putRes.ok) throw new Error("The file upload failed partway through — try again.");
 
-      const res = await fetch("/api/enterprise/transfers", {
+      const res = await fetch("/api/enterprise/transfers/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -292,7 +295,7 @@ export default function EnterpriseHubPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch("/api/enterprise/keys", {
+      const res = await fetch("/api/enterprise/keys/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(keyForm),
@@ -321,7 +324,7 @@ export default function EnterpriseHubPage() {
       return;
     }
     try {
-      const res = await fetch(`/api/enterprise/keys?id=${keyId}`, { method: "DELETE" });
+      const res = await fetch(`/api/enterprise/keys/?id=${keyId}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to revoke API key");
       setKeys((prev) => prev.filter((k) => k.id !== keyId));
       toast({
@@ -338,7 +341,7 @@ export default function EnterpriseHubPage() {
     e.preventDefault();
     setSavingSso(true);
     try {
-      const res = await fetch("/api/enterprise/sso", {
+      const res = await fetch("/api/enterprise/sso/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(ssoForm),
@@ -350,8 +353,8 @@ export default function EnterpriseHubPage() {
         title: "SSO configuration saved",
         description: data.config.idpMetadataUrl
           ? data.config.metadataVerified
-            ? "Metadata URL verified — it resolves to real SAML metadata."
-            : "Couldn't verify that metadata URL — check it's reachable and points to real SAML metadata XML."
+            ? "Metadata URL checked. It points to SAML metadata."
+            : "Couldn't read that metadata URL. Check it opens and points to SAML metadata XML."
           : undefined,
         tone: data.config.idpMetadataUrl && !data.config.metadataVerified ? "warning" : "success",
       });
@@ -366,7 +369,7 @@ export default function EnterpriseHubPage() {
     e.preventDefault();
     setSubmittingTicket(true);
     try {
-      const res = await fetch("/api/business/support", {
+      const res = await fetch("/api/business/support/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(ticketForm),
@@ -507,16 +510,16 @@ export default function EnterpriseHubPage() {
         <Tabs items={tabItems} value={activeTab} onChange={setActiveTab} />
       </PageHeader>
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {/* TAB 1: OVERVIEW */}
         {activeTab === "overview" && (
           <div className="space-y-6">
             {/* Stat Cards */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Stat label="Pending Reviews" value={pendingReviews} hint="Awaiting client sign-off" />
-              <Stat label="Approved Deliverables" value={approvedReviews} hint="Client approved" />
-              <Stat label="Active File Transfers" value={activeTransfers} hint="Ready for download" />
-              <Stat label="Active API Keys" value={keys.length} hint="Partner integrations" />
+              <Stat icon={<IconClock />} label="Pending Reviews" value={pendingReviews} hint="Awaiting client sign-off" />
+              <Stat icon={<IconCircleCheck />} label="Approved Deliverables" value={approvedReviews} hint="Client approved" />
+              <Stat icon={<IconTransfer />} label="Active File Transfers" value={activeTransfers} hint="Ready for download" />
+              <Stat icon={<IconKey />} label="Active API Keys" value={keys.length} hint="Partner integrations" />
             </div>
 
             {/* Quick Actions */}
@@ -1000,8 +1003,7 @@ export default function EnterpriseHubPage() {
             <div>
               <h3 className="text-base font-semibold text-fg">Audit Trail</h3>
               <p className="text-xs text-fg-muted">
-                Real actions taken by anyone on your team — the platform&apos;s own audit log, scoped to your
-                organization&apos;s members.
+                What everyone on your team has done on Nexus.
               </p>
             </div>
             {auditLogs.length === 0 ? (
@@ -1100,9 +1102,8 @@ export default function EnterpriseHubPage() {
                     label="Enable SSO for this organization"
                   />
                   <p className="text-xs leading-relaxed text-fg-subtle">
-                    This stores your real configuration — actually authenticating a sign-in against it needs a
-                    real SAML identity-provider integration, which doesn&apos;t exist yet (this app&apos;s own sign-in
-                    is Auth0-backed, not a SAML relying party). Disclosed here rather than implied as working.
+                    Your settings are saved for when single sign-on opens. It isn&rsquo;t switched on yet, so
+                    your team keeps signing in with their usual email and password.
                   </p>
                   <div className="flex items-center justify-between">
                     {ssoConfig?.updatedAt ? (

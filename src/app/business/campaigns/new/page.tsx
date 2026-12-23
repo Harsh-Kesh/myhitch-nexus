@@ -382,17 +382,12 @@ export default function NewCampaignPage() {
     <>
       <PageHeader
         title="New campaign"
-        description="Build a campaign, then submit it — approval is automated (real technical checks on your creative, no manual review) and, once approved, it starts serving immediately."
-        breadcrumb={
-          <Button variant="ghost" size="xs" href="/business/campaigns">
-            ← Campaigns
-          </Button>
-        }
+        description="Build a campaign, then submit it. Your advert is checked automatically, and starts running as soon as it passes."
       />
 
       <PageBody>
         <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)_18rem]">
-          <aside className="lg:sticky lg:top-6 lg:self-start">
+          <aside className="lg:sticky lg:top-[6.25rem] lg:self-start">
             <Stepper
               steps={STEPS}
               current={step}
@@ -998,10 +993,8 @@ export default function NewCampaignPage() {
                     {isRealAdvertiser ? (
                       <p className="flex items-start gap-2 rounded border border-info/30 bg-info/10 p-3 text-xs leading-relaxed text-fg-muted">
                         <IconShieldCheck className="mt-0.5 size-4 shrink-0 text-info" />
-                        Submitting runs real automated checks on your creative — a playable-file
-                        check and a malware scan, the same technical checks a human reviewer
-                        would have relied on anyway. No manual approval step: if your creative
-                        passes, the campaign goes live immediately.
+                        Submitting checks that your advert plays and is free of malware. If it
+                        passes, the campaign goes live straight away, with nobody to wait for.
                       </p>
                     ) : (
                       <p className="flex items-start gap-2 rounded border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-fg-muted">
@@ -1048,7 +1041,7 @@ export default function NewCampaignPage() {
           </div>
 
           {/* Live estimate panel */}
-          <aside className="lg:sticky lg:top-6 lg:self-start">
+          <aside className="lg:sticky lg:top-[6.25rem] lg:self-start">
             <Card>
               <CardHeader
                 title={
@@ -1108,7 +1101,7 @@ export default function NewCampaignPage() {
                 <p className="flex items-start gap-2 border-t border-border pt-3 text-2xs leading-relaxed text-fg-subtle">
                   <IconEye className="mt-0.5 size-3.5 shrink-0" />
                   {isRealAdvertiser
-                    ? "Addressable audience is real — counted from real viewer activity on Nexus in the last 28 days, filtered by your targeting. Impressions are calculated directly from your budget and CPM, not forecast."
+                    ? "Addressable audience counts people who watched on Nexus in the last 28 days and match your targeting. Impressions come from your budget and CPM, not a forecast."
                     : "Figures are illustrative and generated locally. No forecasting or measurement service is called."}
                 </p>
               </CardBody>

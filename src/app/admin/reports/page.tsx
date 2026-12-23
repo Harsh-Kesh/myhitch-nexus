@@ -2,6 +2,7 @@
 
 import {
   IconAlertTriangle,
+  IconCircleCheck,
   IconGavel,
   IconMessagePlus,
   IconScale,
@@ -146,7 +147,7 @@ export default function AdminCasesPage() {
         description="Legal, safety, payment and copyright matters that need a documented decision trail."
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Open cases" value={String(open.length + copyrightOpen.length)} icon={<IconGavel />} />
           <Stat
@@ -156,13 +157,14 @@ export default function AdminCasesPage() {
             invertDelta
           />
           <Stat
+            icon={<IconAlertTriangle />}
             label="Escalated"
             value={String(
               cases.filter((c) => c.status === "escalated").length +
                 copyrightCases.filter((c) => c.status === "escalated").length,
             )}
           />
-          <Stat label="Resolved" value={String(resolved.length)} />
+          <Stat icon={<IconCircleCheck />} label="Resolved" value={String(resolved.length)} />
         </div>
 
         {copyrightCases.length > 0 ? (
@@ -522,7 +524,7 @@ export default function AdminCasesPage() {
           {decision === "uphold" ? (
             <p className="flex items-start gap-2 rounded border border-danger/30 bg-danger/10 p-3 text-xs leading-relaxed text-fg-muted">
               <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
-              Issues a real strike against the channel owner. Three strikes suspends the account.
+              Gives the channel owner a strike. Three strikes suspends the account.
             </p>
           ) : null}
         </div>

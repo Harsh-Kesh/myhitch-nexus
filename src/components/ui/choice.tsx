@@ -13,7 +13,13 @@ export function useSlidingThumb<T extends HTMLElement>(key: unknown) {
     setBox(active?.offsetWidth ? { left: active.offsetLeft, width: active.offsetWidth } : null);
   }, []);
 
-  React.useLayoutEffect(measure, [measure, key]);
+  // The first look comes from the observer, once the browser has laid the page out anyway.
+  // Later ones follow a choice and must be in time for the slide.
+  const seen = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (seen.current || !("ResizeObserver" in window)) measure();
+    seen.current = true;
+  }, [measure, key]);
   React.useEffect(() => {
     const element = ref.current;
     if (!element || !("ResizeObserver" in window)) return;

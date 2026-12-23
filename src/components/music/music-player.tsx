@@ -211,7 +211,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const source = await api.getAudioSource(video);
+        const source = await api.getMediaSource(video);
         if (stale()) return;
         if (!source) {
           setStatus({ kind: "blocked", message: "No audio file has been uploaded yet." });

@@ -12,6 +12,7 @@
 // published video data.
 import "server-only";
 import { Client } from "typesense";
+import { catalogueChanged } from "./catalogueFreshness";
 import { queryOne } from "./db";
 
 export const VIDEOS_COLLECTION = "videos";
@@ -124,9 +125,10 @@ export async function ensureVideosCollection(): Promise<void> {
  * rendered fine everywhere that reads Postgres directly (their own channel page), but
  * never appeared in Explore/search, which is 100% Typesense-backed. Found live 2026-09-21.
  * Called after every real status change a video can go through (publishVideo,
- * updateVideoStatus, activateScheduledVideos) so the index self-heals in both directions —
+ * updateVideoStatus, activateScheduledVideos, moderation and copyright decisions) so the index self-heals in both directions —
  * newly published videos appear, and a video pulled back to draft/archived disappears. */
 export async function syncVideoSearchIndex(videoId: string): Promise<void> {
+  catalogueChanged();
   try {
     const row = await queryOne<{
       id: string;

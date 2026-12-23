@@ -166,7 +166,7 @@ export default function StudioAnalyticsPage() {
         />
       </PageHeader>
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {isLoading || !data ? (
           <RailSkeleton count={4} />
         ) : (
@@ -271,7 +271,7 @@ export default function StudioAnalyticsPage() {
                     <CardBody>
                       <BreakdownList
                         slices={data.trafficSources}
-                        emptyHint="Real referrer/source tracking isn't captured yet."
+                        emptyHint="Nexus doesn't record where views come from yet."
                       />
                     </CardBody>
                   </Card>
@@ -320,7 +320,7 @@ export default function StudioAnalyticsPage() {
                       emptyTitle={isRealChannel ? "Not enough viewers yet" : "Not tracked yet"}
                       emptyHint={
                         isRealChannel
-                          ? "Real viewer location is captured, but this range doesn't have enough viewers to show a breakdown without risking identifying someone."
+                          ? "With this few viewers, a breakdown could point to one person. Try a longer range."
                           : "Real viewer location needs IP-based geolocation, not built in this pass."
                       }
                     />
@@ -334,7 +334,7 @@ export default function StudioAnalyticsPage() {
                       emptyTitle={isRealChannel ? "Not enough viewers yet" : "Not tracked yet"}
                       emptyHint={
                         isRealChannel
-                          ? "Real audience language is captured, but this range doesn't have enough viewers to show a breakdown without risking identifying someone."
+                          ? "Not enough viewers in this period to show this without pointing to someone."
                           : "Real audience-language tracking isn't captured yet."
                       }
                     />
@@ -349,7 +349,7 @@ export default function StudioAnalyticsPage() {
                         title={isRealChannel ? "Not enough viewers yet" : "Not tracked yet"}
                         description={
                           isRealChannel
-                            ? "Real device tracking is captured, but this range doesn't have enough viewers to show a breakdown without risking identifying someone."
+                            ? "Not enough viewers in this period to show this without pointing to someone."
                             : "Real device/browser tracking isn't captured yet."
                         }
                       />
@@ -434,9 +434,9 @@ export default function StudioAnalyticsPage() {
                     </div>
                     {isRealChannel ? (
                       <p className="rounded border border-border bg-surface-2 p-3 text-xs leading-relaxed text-fg-subtle">
-                        &ldquo;Gained&rdquo; is real (real follows in this period).
-                        Unfollowing doesn&apos;t keep a history today, so &ldquo;Lost&rdquo;
-                        and &ldquo;Net&rdquo; aren&apos;t shown rather than assumed zero.
+                        &ldquo;Gained&rdquo; counts new followers in this period. Nexus
+                        doesn&apos;t keep a record of people who unfollow, so
+                        &ldquo;Lost&rdquo; and &ldquo;Net&rdquo; aren&apos;t shown.
                       </p>
                     ) : (
                       <div className="h-40">
@@ -617,8 +617,8 @@ export default function StudioAnalyticsPage() {
                           className="border-0 p-0"
                         />
                         <Stat
-                          label="Fill rate"
-                          value={formatPercent(data.adPerformance.fillRate)}
+                          label={isRealChannel ? "Watched to the end" : "Fill rate"}
+                          value={formatPercent(data.adPerformance.completionRate ?? data.adPerformance.fillRate)}
                           className="border-0 p-0"
                         />
                         <Stat
@@ -636,7 +636,7 @@ export default function StudioAnalyticsPage() {
                       </div>
                       <p className="rounded border border-border bg-surface-2 p-3 text-xs leading-relaxed text-fg-subtle">
                         {isRealChannel
-                          ? "Real advertising isn't built yet — no ad server, targeting or measurement provider exists in this build, so these are honestly zero rather than estimated."
+                          ? "eCPM is what advertisers paid for every 1,000 adverts shown. Ad revenue is your share of it."
                           : "Advertising figures are simulated. No ad server, targeting or measurement provider is contacted anywhere in this build."}
                       </p>
                     </CardBody>

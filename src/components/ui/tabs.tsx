@@ -36,7 +36,7 @@ export function Tabs({
         // just never be seen, with no indication there's more to the right. Wrapping
         // instead means every tab is always visible, at the cost of two lines on a
         // narrow viewport instead of one — a trade worth making for a nav element.
-        "flex flex-wrap items-center gap-1",
+        "nx-tabs flex flex-wrap items-center gap-1",
         variant === "underline" && "border-b border-border",
         className,
       )}
@@ -51,7 +51,7 @@ export function Tabs({
             aria-selected={active}
             onClick={() => onChange(item.value)}
             className={cn(
-              "relative inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium transition-colors [&_svg]:size-4",
+              "nx-tab relative inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium transition-colors [&_svg]:size-4",
               variant === "underline"
                 ? cn(
                     "px-3.5 pb-3 pt-2",

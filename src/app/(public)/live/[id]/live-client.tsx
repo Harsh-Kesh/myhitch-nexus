@@ -23,6 +23,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { Poster } from "@/components/video/poster";
+import { looksLikeRealId, reportLiveIncident, setLiveSlowMode } from "@/lib/mock-api";
 import { channelById } from "@/lib/mock-api/data/channels";
 import {
   useChatMessages,
@@ -72,7 +73,9 @@ export function LiveViewerClient() {
   const [draft, setDraft] = React.useState("");
   const [tab, setTab] = React.useState("chat");
   const [moderatorMode, setModeratorMode] = React.useState(false);
-  const [slowMode, setSlowMode] = React.useState(false);
+  const [slowModeChoice, setSlowModeChoice] = React.useState<boolean | null>(null);
+  const slowMode = slowModeChoice ?? event?.slowMode ?? false;
+  const [reporting, setReporting] = React.useState(false);
   const [ticketPurchased, setTicketPurchased] = React.useState(false);
   const chatEndRef = React.useRef<HTMLDivElement>(null);
 
@@ -296,8 +299,16 @@ export function LiveViewerClient() {
                     onSubmit={async (formEvent) => {
                       formEvent.preventDefault();
                       if (!draft.trim()) return;
-                      await sendMessage.mutateAsync(draft.trim());
-                      setDraft("");
+                      try {
+                        await sendMessage.mutateAsync(draft.trim());
+                        setDraft("");
+                      } catch (error) {
+                        toast({
+                          title: "Message not sent",
+                          description: error instanceof Error ? error.message : undefined,
+                          tone: "warning",
+                        });
+                      }
                     }}
                   >
                     <Input
@@ -397,13 +408,23 @@ export function LiveViewerClient() {
                 />
                 <Switch
                   checked={slowMode}
-                  onCheckedChange={(value) => {
-                    setSlowMode(value);
-                    toast({
-                      title: value ? "Slow mode on" : "Slow mode off",
-                      description: value ? "One message per viewer every 30 seconds." : undefined,
-                      tone: "info",
-                    });
+                  onCheckedChange={async (value) => {
+                    setSlowModeChoice(value);
+                    try {
+                      await setLiveSlowMode(id, value);
+                      toast({
+                        title: value ? "Slow mode on" : "Slow mode off",
+                        description: value ? "One message per viewer every 30 seconds." : undefined,
+                        tone: "info",
+                      });
+                    } catch (error) {
+                      setSlowModeChoice(!value);
+                      toast({
+                        title: "Slow mode didn't change",
+                        description: error instanceof Error ? error.message : undefined,
+                        tone: "error",
+                      });
+                    }
                   }}
                   label="Slow mode"
                   description="Limits each viewer to one message every 30 seconds."
@@ -437,13 +458,26 @@ export function LiveViewerClient() {
                   variant="danger"
                   size="sm"
                   block
-                  onClick={() =>
-                    toast({
-                      title: "Incident reported to platform moderation",
-                      description: "A live-incident item has been raised for the admin queue.",
-                      tone: "warning",
-                    })
-                  }
+                  loading={reporting}
+                  onClick={async () => {
+                    setReporting(true);
+                    try {
+                      await reportLiveIncident(id);
+                      toast({
+                        title: "Incident reported",
+                        description: "MYHitch's moderators can see it in their queue now.",
+                        tone: "warning",
+                      });
+                    } catch (error) {
+                      toast({
+                        title: "The incident wasn't reported",
+                        description: error instanceof Error ? error.message : undefined,
+                        tone: "error",
+                      });
+                    } finally {
+                      setReporting(false);
+                    }
+                  }}
                 >
                   <IconBan />
                   Report a live incident
@@ -507,7 +541,8 @@ function ChatRow({
         </p>
         {moderatorMode ? (
           <div className="mt-1 flex gap-2 opacity-0 transition-opacity group-hover:opacity-100">
-            {message.status !== "visible" ? (
+            {/* A message on a real stream is either there or gone: there is no holding area. */}
+            {looksLikeRealId(message.id) ? null : message.status !== "visible" ? (
               <button
                 type="button"
                 onClick={() => onModerate("restore")}
@@ -710,9 +745,8 @@ function LiveSignalPendingSurface({ event }: { event: LiveEvent }) {
           {event.title} is live
         </p>
         <p className="max-w-md text-sm text-fg-muted">
-          Real-time video broadcasting isn&apos;t connected on this platform yet — chat and
-          polls below are real and shared with every viewer, but there is no live video
-          signal to show here.
+          Live video isn&rsquo;t connected to Nexus yet. You can still join the chat and vote in
+          the polls with everyone here.
         </p>
       </div>
     </div>

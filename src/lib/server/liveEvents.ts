@@ -10,7 +10,7 @@ import "server-only";
 import { query, queryOne } from "./db";
 import { isChannelMember } from "./channelSettings";
 import { checkRealContentAccess } from "./subscriptions";
-import { isBlockedByProfileAgeRating } from "./commerce";
+import { isRatingAboveProfile } from "./commerce";
 
 export type LiveEventStatus = "scheduled" | "live" | "ended" | "cancelled";
 export type LiveEventAccessType = "public" | "private" | "ticketed" | "subscriber-only" | "invitation-only";
@@ -26,6 +26,7 @@ export interface RealLiveEvent {
   actualStart: string | null;
   endedAt: string | null;
   chatEnabled: boolean;
+  slowMode: boolean;
   minAgeRating: string | null;
   createdAt: string;
   channelName?: string;
@@ -45,6 +46,7 @@ interface LiveEventRow {
   actual_start: string | null;
   ended_at: string | null;
   chat_enabled: boolean;
+  slow_mode: boolean;
   min_age_rating: string | null;
   created_at: string;
   channel_name?: string;
@@ -65,6 +67,7 @@ function mapRow(row: LiveEventRow): RealLiveEvent {
     actualStart: row.actual_start,
     endedAt: row.ended_at,
     chatEnabled: row.chat_enabled,
+    slowMode: row.slow_mode,
     minAgeRating: row.min_age_rating,
     createdAt: row.created_at,
     channelName: row.channel_name,
@@ -155,6 +158,24 @@ export async function endLiveEvent(accountId: string, eventId: string): Promise<
   return { outcome: "success", event: mapRow(row!) };
 }
 
+/** Slow mode: one message per viewer every SLOW_MODE_SECONDS. */
+export const SLOW_MODE_SECONDS = 30;
+
+export async function setSlowMode(eventId: string, on: boolean): Promise<RealLiveEvent | null> {
+  const row = await queryOne<LiveEventRow>(`update live_events set slow_mode = $2 where id = $1 returning *`, [eventId, on]);
+  return row ? mapRow(row) : null;
+}
+
+/** How long this viewer still has to wait before slow mode lets them write again. */
+export async function slowModeWait(eventId: string, accountId: string): Promise<number> {
+  const row = await queryOne<{ wait: number | null }>(
+    `select ceil($3::int - extract(epoch from now() - max(created_at)))::int as wait
+     from live_chat_messages where stream_id = $1 and account_id = $2`,
+    [eventId, accountId, SLOW_MODE_SECONDS],
+  );
+  return Math.max(0, row?.wait ?? 0);
+}
+
 /** Real per-stream moderator check for chat/poll moderation — replaces the "is signed in"
  * fallback liveChat.ts's routes used before this table existed. The event's own channel
  * membership is the moderator set (same bar Studio itself uses for every other per-
@@ -180,10 +201,8 @@ export async function canAccessLiveEvent(
 ): Promise<boolean> {
   if (accountId && (await isChannelMember(accountId, event.channelId))) return true;
 
-  if (event.minAgeRating && accountId && profileId) {
-    if (await isBlockedByProfileAgeRating(accountId, event.id, profileId)) {
-      return false;
-    }
+  if (event.minAgeRating && (await isRatingAboveProfile(accountId, profileId, event.minAgeRating))) {
+    return false;
   }
 
   switch (event.accessType) {

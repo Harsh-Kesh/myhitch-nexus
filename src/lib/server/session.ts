@@ -68,9 +68,28 @@ export async function createSession(
   };
 }
 
+/** Lookups under way right now, by token hash. A page sends several requests at once, all
+ * with the same cookie: they share one answer instead of each asking the database. Nothing
+ * is kept once the answer arrives, so a role change, suspension or sign-out counts on the
+ * very next request. */
+const lookupsUnderWay = new Map<string, Promise<SessionAccount | null>>();
+
 /** Looks up the account + roles for a raw session token. Null for missing, expired, or
  * revoked sessions — callers treat all three identically (just "not signed in"). */
-export async function getSessionAccount(token: string): Promise<SessionAccount | null> {
+export function getSessionAccount(token: string): Promise<SessionAccount | null> {
+  const tokenHash = hashToken(token);
+  const underWay = lookupsUnderWay.get(tokenHash);
+  if (underWay) return underWay;
+  const lookup = loadSessionAccount(tokenHash).finally(() => {
+    if (lookupsUnderWay.get(tokenHash) === lookup) lookupsUnderWay.delete(tokenHash);
+  });
+  lookupsUnderWay.set(tokenHash, lookup);
+  return lookup;
+}
+
+// One query rather than three: this runs before almost every request, and each extra trip
+// to the database is time the visitor spends waiting.
+async function loadSessionAccount(tokenHash: string): Promise<SessionAccount | null> {
   const row = await queryOne<{
     id: string;
     email: string;
@@ -80,27 +99,22 @@ export async function getSessionAccount(token: string): Promise<SessionAccount |
     country: string | null;
     preferred_language: string | null;
     must_change_password: boolean;
+    roles: string[];
+    channel_id: string | null;
   }>(
     `select a.id, a.email, a.full_name, a.handle, a.avatar_url, a.country, a.preferred_language,
-            a.must_change_password
+            a.must_change_password,
+            array(select r.role::text from account_roles r where r.account_id = a.id) as roles,
+            -- An account owns at most one channel today (registration provisions exactly one
+            -- org — see channelProvisioning.ts), so the earliest membership is unambiguous.
+            (select m.organization_id from memberships m
+              where m.account_id = a.id order by m.created_at asc limit 1) as channel_id
      from sessions s
      join accounts a on a.id = s.account_id
      where s.token_hash = $1 and s.expires_at > now() and a.status not in ('suspended', 'closed')`,
-    [hashToken(token)],
+    [tokenHash],
   );
   if (!row) return null;
-
-  const roleRows = await query<{ role: string }>(
-    `select role from account_roles where account_id = $1`,
-    [row.id],
-  );
-
-  // An account owns at most one channel today (registration provisions exactly one org —
-  // see channelProvisioning.ts), so the earliest membership is unambiguous.
-  const channelRow = await queryOne<{ organization_id: string }>(
-    `select organization_id from memberships where account_id = $1 order by created_at asc limit 1`,
-    [row.id],
-  );
 
   return {
     id: row.id,
@@ -110,8 +124,8 @@ export async function getSessionAccount(token: string): Promise<SessionAccount |
     avatarUrl: row.avatar_url,
     country: row.country,
     preferredLanguage: row.preferred_language,
-    roles: roleRows.map((r) => r.role),
-    channelId: channelRow?.organization_id ?? null,
+    roles: row.roles,
+    channelId: row.channel_id,
     mustChangePassword: row.must_change_password,
   };
 }
@@ -119,7 +133,9 @@ export async function getSessionAccount(token: string): Promise<SessionAccount |
 /** Deletes a session by its raw token — idempotent, so logging out twice (or logging out
  * a session that already expired) is never an error. */
 export async function revokeSession(token: string): Promise<void> {
-  await query(`delete from sessions where token_hash = $1`, [hashToken(token)]);
+  const tokenHash = hashToken(token);
+  await query(`delete from sessions where token_hash = $1`, [tokenHash]);
+  lookupsUnderWay.delete(tokenHash);
 }
 
 /** Deletes every session for an account — what makes an admin suspending/closing an
@@ -127,6 +143,25 @@ export async function revokeSession(token: string): Promise<void> {
  * adminUsers.ts's updateAdminUserStatus()). */
 export async function revokeAccountSessions(accountId: string): Promise<void> {
   await query(`delete from sessions where account_id = $1`, [accountId]);
+  lookupsUnderWay.clear();
+}
+
+/** The session row behind a raw token, for telling "this device" from the others. */
+export async function sessionIdFor(token: string): Promise<string | null> {
+  const row = await queryOne<{ id: string }>(`select id from sessions where token_hash = $1`, [hashToken(token)]);
+  return row?.id ?? null;
+}
+
+/** Ends one of an account's sessions, or all of them, never the one in `keepId`. */
+export async function revokeSessionById(accountId: string, id: string | null, keepId: string | null): Promise<number> {
+  const ended = await query<{ id: string }>(
+    `delete from sessions
+     where account_id = $1 and ($2::uuid is null or id = $2) and ($3::uuid is null or id <> $3)
+     returning id`,
+    [accountId, id, keepId],
+  );
+  lookupsUnderWay.clear();
+  return ended.length;
 }
 
 export function readSessionToken(request: NextRequest): string | null {

@@ -34,7 +34,7 @@ export default async function BusinessLayout({
     if (!hasEnterprisePlan) {
       let orgId: string;
       try {
-        orgId = await resolveOrgIdForAccount(account.id);
+        orgId = resolveOrgIdForAccount(account);
       } catch (err) {
         if (err instanceof NoOrganizationError) {
           return <EnterprisePendingGate status="pending" priceMinor={null} billingInterval={null} />;

@@ -114,7 +114,7 @@ export default function AdminAnalyticsPage() {
         />
       </PageHeader>
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {isLoading || !data ? (
           <RailSkeleton count={4} />
         ) : (
@@ -237,7 +237,7 @@ export default function AdminAnalyticsPage() {
                   <CardBody>
                     <BreakdownList
                       slices={data.countries}
-                      emptyHint="Real viewer location is captured, but this range doesn't have enough viewers platform-wide to show a breakdown without risking identifying someone."
+                      emptyHint="Not enough viewers in this period to show this without pointing to someone."
                     />
                   </CardBody>
                 </Card>
@@ -246,7 +246,7 @@ export default function AdminAnalyticsPage() {
                   <CardBody>
                     <BreakdownList
                       slices={data.languages}
-                      emptyHint="Real audience language is captured, but this range doesn't have enough viewers platform-wide to show a breakdown without risking identifying someone."
+                      emptyHint="Not enough viewers in this period to show this without pointing to someone."
                     />
                   </CardBody>
                 </Card>
@@ -257,7 +257,7 @@ export default function AdminAnalyticsPage() {
                       <EmptyState
                         compact
                         title="Not enough viewers yet"
-                        description="Real device tracking is captured, but this range doesn't have enough viewers platform-wide to show a breakdown without risking identifying someone."
+                        description="Not enough viewers in this period to show this without pointing to someone."
                       />
                     ) : (
                       <>

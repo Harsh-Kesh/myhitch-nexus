@@ -23,6 +23,8 @@ export interface Column<T> {
   width?: string;
   /** Hidden below `lg` — use for secondary columns so mobile stays readable. */
   secondary?: boolean;
+  /** Hidden on a phone, where the row's own buttons matter more. */
+  hideOnPhone?: boolean;
   className?: string;
 }
 
@@ -104,7 +106,7 @@ export function DataTable<T>({
   }
 
   return (
-    <div className={cn("overflow-hidden rounded-lg border border-border bg-surface/80", className)}>
+    <div className={cn("nx-table overflow-hidden rounded-lg border border-border bg-surface/80", className)}>
       <div className="nx-scrollbar overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           {caption ? <caption className="sr-only">{caption}</caption> : null}
@@ -135,6 +137,7 @@ export function DataTable<T>({
                       column.align === "center" && "text-center",
                       !column.align && "text-left",
                       column.secondary && "hidden lg:table-cell",
+                      column.hideOnPhone && "max-sm:hidden",
                     )}
                   >
                     {sortable ? (
@@ -211,6 +214,7 @@ export function DataTable<T>({
                         column.align === "right" && "text-right",
                         column.align === "center" && "text-center",
                         column.secondary && "hidden lg:table-cell",
+                        column.hideOnPhone && "max-sm:hidden",
                         column.className,
                       )}
                     >

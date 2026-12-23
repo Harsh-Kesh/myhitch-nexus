@@ -16,8 +16,17 @@ import {
   IconVideo,
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
-import { WorkspaceShell } from "@/components/layout/workspace-shell";
-import { useCurrentUser, useModerationComments, useOwnedChannelId } from "@/lib/mock-api/hooks";
+import { useDashboardSearch } from "@/components/dashboard/use-dashboard-search";
+import { WorkspaceShell, navEntries, type WorkspaceNavGroup } from "@/components/layout/workspace-shell";
+import {
+  useChannelLiveEvents,
+  useChannelVideos,
+  useCurrentUser,
+  useModerationComments,
+  useOwnedChannelId,
+  usePlaylists,
+} from "@/lib/mock-api/hooks";
+import { titleCase } from "@/lib/utils";
 
 // /studio admits every channel-owning role now (see studio/layout.tsx), not just
 // creator — a business/producer/education/organisation account landing here to publish
@@ -50,6 +59,16 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
   }, [channelId]);
 
   const { data: comments = [] } = useModerationComments(activeChannelId ?? channelId ?? "");
+  const { active: searching, bind: bindSearch } = useDashboardSearch("Search videos, live and playlists", [
+    "Videos",
+    "Live",
+    "Playlists",
+    "Pages",
+  ]);
+  const searchId = searching ? (activeChannelId ?? channelId ?? "") : "";
+  const { data: videos = [], isFetching: videosLoading } = useChannelVideos(searchId, true);
+  const { data: liveEvents = [], isFetching: liveLoading } = useChannelLiveEvents(searchId);
+  const { data: playlists = [], isFetching: playlistsLoading } = usePlaylists(searchId);
   const heldCount = comments.filter((comment) => comment.status === "held").length;
   const accentLabel =
     STUDIO_ACCENTS.find((entry) => user?.roles.includes(entry.role as (typeof user.roles)[number]))?.accent ??
@@ -69,6 +88,66 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
   const channels = [{ id: activeChannelId ?? channelId, name: userChannelName, role: "Owner" }];
   const activeChannel = channels[0];
 
+  const groups: WorkspaceNavGroup[] = [
+    {
+      items: [
+        {
+          href: "/studio/dashboard",
+          label: "Dashboard",
+          icon: <IconLayoutDashboard />,
+        },
+        { href: "/studio/content", label: "Content", icon: <IconVideo /> },
+        { href: "/studio/upload", label: "Upload", icon: <IconUpload /> },
+        { href: "/studio/live", label: "Live", icon: <IconBroadcast /> },
+        {
+          href: "/studio/playlists",
+          label: "Playlists & series",
+          icon: <IconPlaylist />,
+        },
+        {
+          href: "/studio/comments",
+          label: "Comments",
+          icon: <IconMessage />,
+          badge: heldCount,
+        },
+        {
+          href: "/studio/community",
+          label: "Community",
+          icon: <IconUsers />,
+        },
+        {
+          href: "/studio/magazine",
+          label: "Magazine",
+          icon: <IconNews />,
+        },
+        {
+          href: "/studio/sponsorship",
+          label: "Exchange Hub",
+          icon: <IconSpeakerphone />,
+        },
+      ],
+    },
+    {
+      title: "Measure",
+      items: [
+        ...(user?.roles.includes("viewer") ? [] : [
+          { href: "/studio/analytics", label: "Analytics", icon: <IconChartHistogram /> },
+          { href: "/studio/revenue", label: "Revenue", icon: <IconCoin /> },
+        ])
+      ],
+    },
+    {
+      title: "Configure",
+      items: [
+        {
+          href: "/studio/channel-settings",
+          label: "Channel settings",
+          icon: <IconSettings />,
+        },
+      ],
+    },
+  ];
+
   return (
     <WorkspaceShell
       workspace={{
@@ -80,65 +159,34 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
       channels={channels}
       activeChannelId={activeChannel.id}
       onSelectChannel={(id) => setActiveChannelId(id)}
-      groups={[
-        {
-          items: [
-            {
-              href: "/studio/dashboard",
-              label: "Dashboard",
-              icon: <IconLayoutDashboard />,
-            },
-            { href: "/studio/content", label: "Content", icon: <IconVideo /> },
-            { href: "/studio/upload", label: "Upload", icon: <IconUpload /> },
-            { href: "/studio/live", label: "Live", icon: <IconBroadcast /> },
-            {
-              href: "/studio/playlists",
-              label: "Playlists & series",
-              icon: <IconPlaylist />,
-            },
-            {
-              href: "/studio/comments",
-              label: "Comments",
-              icon: <IconMessage />,
-              badge: heldCount,
-            },
-            {
-              href: "/studio/community",
-              label: "Community",
-              icon: <IconUsers />,
-            },
-            {
-              href: "/studio/magazine",
-              label: "Magazine",
-              icon: <IconNews />,
-            },
-            {
-              href: "/studio/sponsorship",
-              label: "Exchange Hub",
-              icon: <IconSpeakerphone />,
-            },
-          ],
-        },
-        {
-          title: "Measure",
-          items: [
-            ...(user?.roles.includes("viewer") ? [] : [
-              { href: "/studio/analytics", label: "Analytics", icon: <IconChartHistogram /> },
-              { href: "/studio/revenue", label: "Revenue", icon: <IconCoin /> },
-            ])
-          ],
-        },
-        {
-          title: "Configure",
-          items: [
-            {
-              href: "/studio/channel-settings",
-              label: "Channel settings",
-              icon: <IconSettings />,
-            },
-          ],
-        },
-      ]}
+      groups={groups}
+      search={bindSearch(
+        [
+          ...videos.map((video) => ({
+            id: video.id,
+            title: video.title,
+            note: titleCase(video.status),
+            group: "Videos",
+            // Only a published video has a page to open; the rest are in the content list.
+            href: video.status === "published" ? `/video/${video.id}` : `/studio/content?q=${encodeURIComponent(video.title)}`,
+          })),
+          ...liveEvents.map((event) => ({
+            id: event.id,
+            title: event.title,
+            note: titleCase(event.status),
+            group: "Live",
+            href: event.status === "live" ? `/live/${event.id}` : "/studio/live",
+          })),
+          ...playlists.map((playlist) => ({
+            id: playlist.id,
+            title: playlist.title,
+            group: "Playlists",
+            href: "/studio/playlists",
+          })),
+          ...navEntries(groups),
+        ],
+        videosLoading || liveLoading || playlistsLoading,
+      )}
     >
       {children}
     </WorkspaceShell>

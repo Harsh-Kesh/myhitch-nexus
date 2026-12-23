@@ -7,6 +7,7 @@ import "server-only";
 import { query, queryOne } from "./db";
 import { recordAudit } from "./moderation";
 import { describeAdminTier } from "./rbac";
+import { syncVideoSearchIndex } from "./typesense";
 
 export type CopyrightCaseStatus =
   | "open"
@@ -160,6 +161,7 @@ export async function submitCopyrightClaim(input: SubmitCopyrightClaimInput): Pr
   const caseId = row!.id;
 
   await query(`update videos set status = 'restricted' where id = $1`, [video.id]);
+  await syncVideoSearchIndex(video.id);
 
   await query(
     `insert into moderation_queue (kind, target_id, title, channel_id, queue, priority, report_reasons, notes)
@@ -296,9 +298,11 @@ export async function decideCopyrightCase(
   if (decision === "reject-claim") {
     newStatus = "rejected";
     await query(`update videos set status = 'published' where id = $1`, [existing.video_id]);
+    await syncVideoSearchIndex(existing.video_id);
   } else if (decision === "restore") {
     newStatus = "restored";
     await query(`update videos set status = 'published' where id = $1`, [existing.video_id]);
+    await syncVideoSearchIndex(existing.video_id);
   } else if (decision === "escalate") {
     newStatus = "escalated";
   } else {

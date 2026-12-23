@@ -5,13 +5,26 @@
 // PATCH /api/auth/me — updates the signed-in account's own profile fields (name, email,
 // handle, country, language). See accountSettings.ts for what's deliberately excluded.
 import { NextResponse, type NextRequest } from "next/server";
-import { updateAccount, type AccountSettingsPatch } from "@/lib/server/accountSettings";
+import { getAccountPreferences, updateAccount, type AccountSettingsPatch } from "@/lib/server/accountSettings";
+import { listAccountProfiles } from "@/lib/server/familyProfiles";
 import { getRequestAccount, toMockRoles } from "@/lib/server/rbac";
 
 export async function GET(request: NextRequest) {
   const account = await getRequestAccount(request);
+  if (!account) return NextResponse.json({ account: null });
+
+  // The site needs an account's settings and profiles before it can show almost anything, so
+  // it asks for all three here rather than in three calls, one after another.
+  const full = request.nextUrl.searchParams.get("full") === "1";
+  const [settings, profiles] = full
+    ? await Promise.all([
+        getAccountPreferences(account.id).catch(() => null),
+        listAccountProfiles(account.id).then((overview) => overview.profiles).catch(() => null),
+      ])
+    : [];
   return NextResponse.json({
-    account: account ? { ...account, roles: toMockRoles(account.roles) } : null,
+    account: { ...account, roles: toMockRoles(account.roles) },
+    ...(full ? { settings, profiles } : {}),
   });
 }
 

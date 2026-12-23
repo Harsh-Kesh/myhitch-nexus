@@ -9,6 +9,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
+import { query } from "./db";
 import {
   getSessionAccount,
   readSessionToken,
@@ -72,6 +73,17 @@ export async function accountHasRole(request: NextRequest, role: string): Promis
  * hasAnyRole(account, ["moderator", "super-admin"]). */
 export function hasAnyRole(account: SessionAccount, roles: string[]): boolean {
   return roles.some((role) => account.roles.includes(toDbRole(role)));
+}
+
+/** Whether an already-resolved account belongs to `channelId`. The account carries its own
+ * channel, so only someone looking at a second channel costs a query. */
+export async function belongsToChannel(account: SessionAccount, channelId: string): Promise<boolean> {
+  if (account.channelId === channelId) return true;
+  const rows = await query(`select 1 from memberships where account_id = $1 and organization_id = $2`, [
+    account.id,
+    channelId,
+  ]);
+  return rows.length > 0;
 }
 
 /** The real audit-log counterpart of the generic "admin" actorRole literal every

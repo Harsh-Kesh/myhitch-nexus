@@ -36,12 +36,14 @@ export function formatCurrency(
   opts: { compact?: boolean } = {},
 ): string {
   const amount = amountMinor / 100;
+  // Only thousands get shorter by being compact; under that it wrote A$3.50 as "A$3.5".
+  const short = opts.compact && Math.abs(amount) >= 1000;
   const formatted = new Intl.NumberFormat("en-AU", {
     style: "currency",
     currency,
-    notation: opts.compact ? "compact" : "standard",
-    maximumFractionDigits: opts.compact ? 1 : 2,
-    minimumFractionDigits: opts.compact ? 0 : 2,
+    notation: short ? "compact" : "standard",
+    maximumFractionDigits: short ? 1 : 2,
+    minimumFractionDigits: opts.compact && (short || Number.isInteger(amount)) ? 0 : 2,
   }).format(amount);
   // en-AU writes Australian dollars as a bare "$"; say A$ so the currency is never in doubt.
   return currency === "AUD" ? formatted.replace("$", "A$") : formatted;

@@ -293,7 +293,7 @@ export async function listChannelTips(
 export async function getCreatorTippingSummary(
   channelId: string,
 ): Promise<CreatorTippingSummary> {
-  const totals = await queryOne<{
+  const totalsQuery = queryOne<{
     total_count: string;
     total_amount: string;
     patrons_count: string;
@@ -307,7 +307,7 @@ export async function getCreatorTippingSummary(
     [channelId],
   );
 
-  const recentTips = await listChannelTips(channelId, 10);
+  const [totals, recentTips] = await Promise.all([totalsQuery, listChannelTips(channelId, 10)]);
 
   return {
     totalTipsCount: Number(totals?.total_count ?? 0),

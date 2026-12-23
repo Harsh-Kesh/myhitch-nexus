@@ -128,7 +128,7 @@ export default function NotificationsPage() {
           <Card>
             <CardHeader
               title="Notification preferences"
-              description="Choose how you hear about each kind of event. Nothing is actually delivered in this prototype — email, SMS and push are out of scope."
+              description="Choose how you hear about each kind of event. Notices inside Nexus work now. Email, SMS and push aren't sent yet, and your choices will apply when they are."
             />
             <CardBody className="p-0">
               <div className="nx-scrollbar overflow-x-auto">

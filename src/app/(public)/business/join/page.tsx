@@ -33,7 +33,7 @@ function JoinContent() {
 
     try {
       if (!isCreatorInvite) {
-        const res = await fetch("/api/business/team/accept", {
+        const res = await fetch("/api/business/team/accept/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),

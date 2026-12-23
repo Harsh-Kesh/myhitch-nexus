@@ -100,6 +100,9 @@ export interface RealCreatorAnalytics {
   countries: RealBreakdownSlice[];
   devices: RealBreakdownSlice[];
   languages: RealBreakdownSlice[];
+  /** Adverts shown on the channel's videos. The two amounts are in minor units; the eCPM is what
+   * advertisers paid per thousand shown, the revenue is the channel's share of it. */
+  adverts: { impressions: number; completed: number; ecpmMinor: number; revenueMinor: number };
 }
 
 // FR-6.9.6: never show a breakdown at all below this total range audience, and never
@@ -214,7 +217,7 @@ export async function getRealCreatorAnalytics(
   const since = new Date(now.getTime() - days * 86_400_000);
   const priorSince = new Date(since.getTime() - days * 86_400_000);
 
-  const [currentRows, priorRows, subscriberRow, retentionRows, seriesRows, revenue, countryRows, deviceRows, languageRows] =
+  const [currentRows, priorRows, subscriberRow, retentionRows, seriesRows, revenue, countryRows, deviceRows, languageRows, advertRow] =
     await Promise.all([
       aggregateVideoStats(channelId, since, now),
       aggregateVideoStats(channelId, priorSince, since),
@@ -244,7 +247,14 @@ export async function getRealCreatorAnalytics(
       fetchAudienceCounts(channelId, "country", since),
       fetchAudienceCounts(channelId, "device_type", since),
       fetchAudienceCounts(channelId, "language", since),
+      queryOne<{ impressions: string; completed: string; paid: string; earned: string }>(
+        `select count(*) as impressions, count(completed_at) as completed,
+           coalesce(sum(cost_minor), 0) as paid, coalesce(sum(creator_net_minor), 0) as earned
+         from ad_impressions where channel_id = $1 and created_at >= $2`,
+        [channelId, since],
+      ),
     ]);
+  const impressions = Number(advertRow?.impressions ?? 0);
 
   const current = sumTotals(currentRows);
   const prior = sumTotals(priorRows);
@@ -329,6 +339,12 @@ export async function getRealCreatorAnalytics(
 
   return {
     channelId,
+    adverts: {
+      impressions,
+      completed: Number(advertRow?.completed ?? 0),
+      ecpmMinor: impressions > 0 ? Math.round((Number(advertRow?.paid ?? 0) / impressions) * 1000) : 0,
+      revenueMinor: Number(advertRow?.earned ?? 0),
+    },
     range,
     currency: revenue.currency,
     totals: {

@@ -44,7 +44,7 @@ import { Button } from "@/components/ui/button";
 import { RatingRing } from "@/components/video/rating-ring";
 import { artFor, Poster } from "@/components/video/poster";
 import { Card, CardBody } from "@/components/ui/card";
-import { EmptyState, RailSkeleton } from "@/components/ui/empty-state";
+import { EmptyState, RowListSkeleton } from "@/components/ui/empty-state";
 import { ConfirmModal, Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
@@ -67,6 +67,7 @@ import {
   useCurrentUser,
   useEntitlement,
   useIsFollowing,
+  useMediaSource,
   useLikeVideo,
   useMyPlaylists,
   useMyRating,
@@ -220,6 +221,16 @@ export function VideoDetailClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The end of one episode opens the next with ?continue=1, so it starts without another press.
+  const [continuing, setContinuing] = React.useState(false);
+  React.useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("continue")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // Opened from a link instead: a browser won't start sound by itself, so leave the play button.
+    if (navigator.userActivation?.hasBeenActive ?? true) setContinuing(true);
+  }, []);
+  const playNext = React.useCallback((next: string) => router.push(`/video/${next}/?continue=1`), [router]);
+
   const [purchaseOpen, setPurchaseOpen] = React.useState(false);
   const [pendingPlanChange, setPendingPlanChange] = React.useState<
     "premium" | "family" | null
@@ -348,11 +359,28 @@ export function VideoDetailClient() {
     return entitlement;
   }, [offlineUrl, entitlement]);
 
+  const media = useMediaSource(video, Boolean(entitlement?.granted));
+
   if (isLoading || !entitlement) {
     return (
-      <div className="mx-auto max-w-[110rem] px-4 py-6 sm:px-6 lg:px-10">
-        <div className="nx-skeleton aspect-video w-full rounded-lg" />
-        <div className="nx-skeleton mt-5 h-8 w-2/3 rounded" />
+      <div className="mx-auto min-h-dvh max-w-[110rem] px-0 pb-10 sm:px-6 sm:pt-6 lg:px-10">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+          <div className="min-w-0">
+            <div className="nx-skeleton aspect-video w-full sm:rounded-xl" />
+            <div className="mt-6 flex items-start gap-6 px-4 sm:mt-9 sm:px-0 xl:gap-9">
+              <div className="nx-skeleton hidden aspect-[2/3] w-44 shrink-0 rounded-lg md:block xl:w-52" />
+              <div className="min-w-0 flex-1">
+                <div className="nx-skeleton h-10 w-2/3 rounded sm:h-14" />
+                <div className="nx-skeleton mt-5 h-5 w-1/2 rounded" />
+                <div className="nx-skeleton mt-3 h-5 w-5/6 rounded" />
+              </div>
+            </div>
+          </div>
+          <aside className="min-w-0 px-4 sm:px-0">
+            <div className="nx-skeleton mb-4 h-7 w-24 rounded" />
+            <RowListSkeleton count={5} />
+          </aside>
+        </div>
       </div>
     );
   }
@@ -478,6 +506,7 @@ export function VideoDetailClient() {
             <AudioPlayer
               video={video}
               entitlement={effectiveEntitlement!}
+              media={media}
               resumeAt={
                 progress && !progress.completed ? progress.positionSeconds : 0
               }
@@ -488,7 +517,7 @@ export function VideoDetailClient() {
                 );
                 toast({
                   title: "Opening Mart product",
-                  description: `${link?.productName} — mock commerce link, nothing is fetched externally.`,
+                  description: `${link?.productName} is a sample product, so there is nothing to open.`,
                   tone: "info",
                 });
               }}
@@ -498,7 +527,10 @@ export function VideoDetailClient() {
             <VideoPlayer
               video={video}
               entitlement={effectiveEntitlement!}
+              media={media}
               offlineMediaUrl={offlineUrl}
+              autoStart={continuing}
+              onNextEpisode={playNext}
               resumeAt={
                 progress && !progress.completed ? progress.positionSeconds : 0
               }
@@ -509,7 +541,7 @@ export function VideoDetailClient() {
                 );
                 toast({
                   title: "Opening Mart product",
-                  description: `${link?.productName} — mock commerce link, nothing is fetched externally.`,
+                  description: `${link?.productName} is a sample product, so there is nothing to open.`,
                   tone: "info",
                 });
               }}
@@ -842,7 +874,7 @@ export function VideoDetailClient() {
                   <p className="mt-1 text-xs text-fg-subtle">
                     {realProductLinks.length > 0
                       ? "Products featured in this video."
-                      : "Products featured in this video, linked to Mart. Commerce links are mocked in this build."}
+                      : "Products featured in this video, linked to Mart. These are sample links."}
                   </p>
                   <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                     {realProductLinks.length > 0
@@ -911,7 +943,7 @@ export function VideoDetailClient() {
                               type="button"
                               onClick={() =>
                                 toast({
-                                  title: "Mock commerce link",
+                                  title: "Sample product",
                                   description: link.productName,
                                   tone: "info",
                                 })
@@ -959,8 +991,7 @@ export function VideoDetailClient() {
                       Interested in working with {channel?.name}?
                     </p>
                     <p className="mt-0.5 text-xs text-fg-subtle">
-                      Send a real enquiry — it lands directly in their leads
-                      inbox.
+                      Send an enquiry. It goes straight to their inbox on Nexus.
                     </p>
                   </div>
                   <Button
@@ -1039,8 +1070,7 @@ export function VideoDetailClient() {
                                 posted.status === "held"
                                   ? {
                                       title: "Comment awaiting review",
-                                      description:
-                                        "It contains a link, so it's held until the channel approves it.",
+                                      description: "It will show once the channel approves it.",
                                       tone: "info",
                                     }
                                   : { title: "Comment posted" },
@@ -1168,13 +1198,21 @@ export function VideoDetailClient() {
                                     )
                                       return;
                                     try {
-                                      await replyToComment.mutateAsync({
+                                      const answer = await replyToComment.mutateAsync({
                                         commentId: comment.id,
                                         body: replyBody.trim(),
                                       });
                                       setReplyBody("");
                                       setReplyTo(null);
-                                      toast({ title: "Reply posted" });
+                                      toast(
+                                        answer?.heldReply
+                                          ? {
+                                              title: "Reply awaiting review",
+                                              description: "It will show once the channel approves it.",
+                                              tone: "info",
+                                            }
+                                          : { title: "Reply posted" },
+                                      );
                                     } catch (err) {
                                       toast({
                                         title: "Couldn't post your reply",
@@ -1274,7 +1312,7 @@ export function VideoDetailClient() {
             Related
           </h2>
           {isRelatedLoading ? (
-            <RailSkeleton count={4} />
+            <RowListSkeleton count={5} />
           ) : related.length === 0 ? (
             <EmptyState compact title="No related videos yet" />
           ) : (
@@ -1986,6 +2024,18 @@ function QuoteModal({
   );
 }
 
+const openShare = (address: string) => window.open(address, "_blank", "noopener,noreferrer,width=640,height=640");
+
+/** A linked picture and title that can be pasted into any web page. */
+function embedCode(url: string, video: Video): string {
+  const safe = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const picture = video.heroUrl ?? video.thumbnailUrl;
+  const image = picture
+    ? `<img src="${safe(new URL(picture, SITE_URL).href)}" alt="" width="480" style="max-width:100%;border-radius:8px"><br>`
+    : "";
+  return `<a href="${url}">${image}${safe(video.title)} on MYHitch Nexus</a>`;
+}
+
 function ShareModal({
   open,
   onClose,
@@ -1997,6 +2047,15 @@ function ShareModal({
 }) {
   const { toast } = useToast();
   const url = `${SITE_URL}/video/${video.id}/`;
+
+  const copy = async (text: string, title: string, description?: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title, description });
+    } catch {
+      toast({ title: "Your browser blocked copying", description: "Select the link and copy it yourself.", tone: "warning" });
+    }
+  };
 
   return (
     <Modal open={open} onClose={onClose} title="Share" size="sm">
@@ -2027,10 +2086,7 @@ function ShareModal({
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => {
-            navigator.clipboard?.writeText(url).catch(() => {});
-            toast({ title: "Link copied" });
-          }}
+          onClick={() => copy(url, "Link copied")}
         >
           <IconCopy />
           Copy
@@ -2038,26 +2094,29 @@ function ShareModal({
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
-        {[
-          { label: "X", icon: <IconBrandX /> },
-          { label: "Facebook", icon: <IconBrandFacebook /> },
-          { label: "Embed", icon: <IconLink /> },
-        ].map((item) => (
-          <Button
-            key={item.label}
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              toast({
-                title: `${item.label} share is a UI demonstration`,
-                tone: "info",
-              })
-            }
-          >
-            {item.icon}
-            {item.label}
-          </Button>
-        ))}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => openShare(`https://x.com/intent/post?text=${encodeURIComponent(video.title)}&url=${encodeURIComponent(url)}`)}
+        >
+          <IconBrandX />X
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => openShare(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`)}
+        >
+          <IconBrandFacebook />
+          Facebook
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => copy(embedCode(url, video), "Embed code copied", "Paste it into a web page to show this title as a linked picture.")}
+        >
+          <IconLink />
+          Embed
+        </Button>
       </div>
     </Modal>
   );

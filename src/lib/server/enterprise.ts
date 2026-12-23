@@ -21,15 +21,12 @@ export class NoOrganizationError extends Error {}
  * membership — meaning an anonymous request, or a signed-in account with no org of its
  * own, was silently treated as a full member of that org across every enterprise/team
  * route. Fixed to fail closed instead. */
-export async function resolveOrgIdForAccount(accountId: string): Promise<string> {
-  const memberRow = await queryOne<{ organization_id: string }>(
-    `select organization_id from memberships where account_id = $1 order by created_at asc limit 1`,
-    [accountId],
-  );
-  if (!memberRow?.organization_id) {
+/** The signed-in account's own organisation — already looked up with the session. */
+export function resolveOrgIdForAccount(account: { channelId: string | null }): string {
+  if (!account.channelId) {
     throw new NoOrganizationError("This account is not a member of any organization.");
   }
-  return memberRow.organization_id;
+  return account.channelId;
 }
 
 /** Real gate for Nexus Enterprise's real business model: no self-serve checkout, a

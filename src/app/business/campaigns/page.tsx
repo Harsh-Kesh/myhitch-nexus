@@ -87,7 +87,7 @@ export default function CampaignsPage() {
         }
       />
 
-      <PageBody className="space-y-6">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             label="Total spend"

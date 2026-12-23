@@ -1,3 +1,4 @@
+import { forgetEarlyData } from "../early-data";
 import type {
   AdminCase,
   AppNotification,
@@ -103,6 +104,7 @@ function readPersistedLogin(): boolean {
 
 export function persistLogin(loggedIn: boolean) {
   if (typeof window === "undefined") return;
+  forgetEarlyData();
   window.sessionStorage.setItem(LOGIN_STORAGE_KEY, String(loggedIn));
 }
 

@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { useToast } from "@/components/ui/toast";
 import { Poster } from "@/components/video/poster";
-import { looksLikeRealId } from "@/lib/mock-api";
+import { looksLikeRealId, uploadThumbnailFile } from "@/lib/mock-api";
 import { CHANNEL_KIND_LABELS } from "@/lib/mock-api/data/channels";
 import { useChannel, useOwnedChannelId, useUpdateChannel } from "@/lib/mock-api/hooks";
 import type { TeamOverview } from "@/lib/server/teamInvitations";
@@ -33,21 +33,33 @@ export default function ChannelSettingsPage() {
 
   const bannerInputRef = React.useRef<HTMLInputElement>(null);
   const avatarInputRef = React.useRef<HTMLInputElement>(null);
+  const [pictureUploading, setPictureUploading] = React.useState<"bannerUrl" | "avatarUrl" | null>(null);
 
   const pickImage = (
     event: React.ChangeEvent<HTMLInputElement>,
     field: "bannerUrl" | "avatarUrl",
   ) => {
     const file = event.target.files?.[0];
-    if (!file) return;
-    updateChannel.mutate(
-      { [field]: URL.createObjectURL(file) },
-      {
-        onSuccess: () =>
-          toast({ title: field === "bannerUrl" ? "Banner updated" : "Avatar updated" }),
-      },
-    );
     event.target.value = "";
+    if (!file || !channel) return;
+    void savePicture(file, field);
+  };
+
+  const savePicture = async (file: File, field: "bannerUrl" | "avatarUrl") => {
+    setPictureUploading(field);
+    try {
+      const url = isRealChannel ? await uploadThumbnailFile(channelId, file) : URL.createObjectURL(file);
+      await updateChannel.mutateAsync({ [field]: url });
+      toast({ title: field === "bannerUrl" ? "Banner updated" : "Avatar updated" });
+    } catch (error) {
+      toast({
+        title: "The picture didn't change",
+        description: error instanceof Error ? error.message : undefined,
+        tone: "error",
+      });
+    } finally {
+      setPictureUploading(null);
+    }
   };
 
   const [name, setName] = React.useState("");
@@ -73,7 +85,7 @@ export default function ChannelSettingsPage() {
 
   const fetchTeam = React.useCallback(async () => {
     try {
-      const res = await fetch("/api/business/team");
+      const res = await fetch("/api/business/team/");
       if (!res.ok) return;
       setTeam(await res.json());
     } catch {
@@ -139,16 +151,15 @@ export default function ChannelSettingsPage() {
         }
       />
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {!isRealChannel ? (
           <Card className="border-warning/30 bg-warning/5">
             <CardBody>
-              <p className="text-sm font-medium text-fg">This account has no real channel</p>
+              <p className="text-sm font-medium text-fg">This account has no channel of its own</p>
               <p className="mt-1 text-sm text-fg-muted">
-                You&rsquo;re signed in to the shared demo account, which has no channel of its
-                own — edits below will show a success toast but reset the next time this
-                page loads, since there&rsquo;s nowhere real to save them. Register a
-                creator/business account to get a real channel that saves for good.
+                You&rsquo;re signed in to the shared demo account, so changes made here are
+                gone the next time this page loads. Register a creator or business account
+                to get a channel that keeps them.
               </p>
             </CardBody>
           </Card>
@@ -164,7 +175,7 @@ export default function ChannelSettingsPage() {
             <input
               ref={bannerInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               aria-label="Upload channel banner"
               className="hidden"
               onChange={(event) => pickImage(event, "bannerUrl")}
@@ -172,7 +183,7 @@ export default function ChannelSettingsPage() {
             <input
               ref={avatarInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               aria-label="Upload channel avatar"
               className="hidden"
               onChange={(event) => pickImage(event, "avatarUrl")}
@@ -186,18 +197,16 @@ export default function ChannelSettingsPage() {
                   seed={`${channel.id}-banner`}
                   ratio="banner"
                 />
-                {!isRealChannel && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="absolute right-3 top-3"
-                    loading={updateChannel.isPending}
-                    onClick={() => bannerInputRef.current?.click()}
-                  >
-                    <IconPencil />
-                    Change banner
-                  </Button>
-                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="absolute right-3 top-3"
+                  loading={pictureUploading === "bannerUrl"}
+                  onClick={() => bannerInputRef.current?.click()}
+                >
+                  <IconPencil />
+                  Change banner
+                </Button>
               </div>
               <div className="flex flex-wrap items-center gap-4 bg-surface-2 p-4">
                 <Avatar
@@ -212,23 +221,16 @@ export default function ChannelSettingsPage() {
                   <p className="text-xs text-fg-muted nx-tnum">
                     @{channel.handle} · {compactNumber(channel.followers)} followers
                   </p>
-                  {isRealChannel ? (
-                    <p className="mt-2 text-2xs text-fg-subtle">
-                      Avatar and banner uploads arrive with the media pipeline — this
-                      channel&rsquo;s colours are generated for now.
-                    </p>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="mt-2"
-                      loading={updateChannel.isPending}
-                      onClick={() => avatarInputRef.current?.click()}
-                    >
-                      <IconPencil />
-                      Change avatar
-                    </Button>
-                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-2"
+                    loading={pictureUploading === "avatarUrl"}
+                    onClick={() => avatarInputRef.current?.click()}
+                  >
+                    <IconPencil />
+                    Change avatar
+                  </Button>
                 </div>
                 <Badge tone="accent" size="sm">
                   {CHANNEL_KIND_LABELS[channel.kind]}
@@ -357,7 +359,7 @@ export default function ChannelSettingsPage() {
                           onClick={async () => {
                             if (!confirm(`Remove ${member.name} from this channel?`)) return;
                             setTeamActionId(member.id);
-                            const res = await fetch(`/api/business/team/member/${member.id}`, { method: "DELETE" });
+                            const res = await fetch(`/api/business/team/member/${member.id}/`, { method: "DELETE" });
                             setTeamActionId(null);
                             if (!res.ok) {
                               toast({ tone: "error", title: "Couldn't remove member" });
@@ -398,7 +400,7 @@ export default function ChannelSettingsPage() {
                         loading={teamActionId === invite.id}
                         onClick={async () => {
                           setTeamActionId(invite.id);
-                          const res = await fetch(`/api/business/team/invite/${invite.id}`, { method: "DELETE" });
+                          const res = await fetch(`/api/business/team/invite/${invite.id}/`, { method: "DELETE" });
                           setTeamActionId(null);
                           if (!res.ok) {
                             toast({ tone: "error", title: "Couldn't revoke invite" });
@@ -496,7 +498,7 @@ export default function ChannelSettingsPage() {
         open={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
         title="Invite Channel Collaborator"
-        description="Sends a real invite link — they join as this role once they accept."
+        description="Makes an invite link. They join with this role once they accept."
         footer={
           <>
             <Button variant="ghost" onClick={() => setInviteModalOpen(false)}>
@@ -509,7 +511,7 @@ export default function ChannelSettingsPage() {
               onClick={async () => {
                 setInviting(true);
                 try {
-                  const res = await fetch("/api/business/team", {
+                  const res = await fetch("/api/business/team/", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),

@@ -89,3 +89,9 @@ export function firstSentence(text: string | null | undefined, max = 155): strin
   const sentence = clean.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? clean;
   return sentence.length <= max ? sentence : `${sentence.slice(0, max - 1).trimEnd()}…`;
 }
+
+/** A page's structured data as the text of its <script>, with "<" written the way JSON inside
+ * HTML needs it. */
+export function jsonLdScript(data: Record<string, unknown>): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}

@@ -3,8 +3,7 @@
 // getRealRevenueSummary() for what this deliberately does and doesn't cover.
 import { NextResponse, type NextRequest } from "next/server";
 import { getRealRevenueSummary } from "@/lib/server/commerce";
-import { getRequestAccount } from "@/lib/server/rbac";
-import { query } from "@/lib/server/db";
+import { belongsToChannel, getRequestAccount } from "@/lib/server/rbac";
 
 export async function GET(request: NextRequest) {
   const account = await getRequestAccount(request);
@@ -15,11 +14,7 @@ export async function GET(request: NextRequest) {
   if (!channelId) {
     return NextResponse.json({ error: "channelId is required." }, { status: 400 });
   }
-  const membership = await query(
-    `select 1 from memberships where account_id = $1 and organization_id = $2`,
-    [account.id, channelId],
-  );
-  if (membership.length === 0) {
+  if (!(await belongsToChannel(account, channelId))) {
     return NextResponse.json({ error: "You aren't a member of that channel." }, { status: 403 });
   }
 

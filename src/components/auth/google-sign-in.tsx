@@ -6,7 +6,7 @@ import { IconBrandGoogle } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { qk } from "@/lib/mock-api/hooks";
+import { forgetEarlyData } from "@/lib/early-data";
 
 declare global {
   interface Window {
@@ -41,7 +41,7 @@ export function GoogleSignInButton({ callbackUrl = "/", className }: GoogleSignI
 
       setLoading(true);
       try {
-        const res = await fetch("/api/auth/social/google", {
+        const res = await fetch("/api/auth/social/google/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -55,7 +55,8 @@ export function GoogleSignInButton({ callbackUrl = "/", className }: GoogleSignI
           throw new Error(data.error || "Google sign-in failed");
         }
 
-        await queryClient.invalidateQueries({ queryKey: qk.user });
+        forgetEarlyData();
+        await queryClient.invalidateQueries();
         toast({ title: "Signed in with Google" });
         router.push(callbackUrl);
       } catch (err: unknown) {
@@ -112,27 +113,10 @@ export function GoogleSignInButton({ callbackUrl = "/", className }: GoogleSignI
       return;
     }
 
-    // In development or when client ID is not yet set in environment:
-    // Prompt for Google account email to simulate verified Google One Tap
-    const email = prompt("Enter your Google Account email to sign in:", "user@gmail.com");
-    if (!email || !email.trim()) return;
-
-    // Generate a dev Google JWT payload
-    const header = btoa(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-    const payload = btoa(
-      JSON.stringify({
-        iss: "https://accounts.google.com",
-        email: email.trim().toLowerCase(),
-        email_verified: true,
-        name: email.split("@")[0],
-        sub: "google_dev_" + Date.now(),
-      }),
-    );
-    const mockGoogleIdToken = `${header}.${payload}.mock_sig`;
-
-    handleCredentialResponse({
-      credential: mockGoogleIdToken,
-      name: email.split("@")[0],
+    toast({
+      title: "Google sign-in isn't available yet",
+      description: "Use your email and password instead.",
+      tone: "info",
     });
   };
 
