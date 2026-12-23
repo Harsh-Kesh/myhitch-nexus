@@ -34,6 +34,8 @@ import { RatingRing } from "./rating-ring";
 
 export function accessLabel(video: Video): {
   label: string;
+  /** For an upright card, where the whole label would run under the buttons. */
+  short?: string;
   tone: "accent" | "neutral" | "info" | "success";
 } | null {
   const { accessModels, rentPrice, buyPrice, ppvPrice } = video.pricing;
@@ -44,14 +46,14 @@ export function accessLabel(video: Video): {
     return { label: `Buy ${formatCurrency(buyPrice.amount, buyPrice.currency)}`, tone: "accent" };
   if (accessModels.includes("ppv") && ppvPrice)
     return { label: `${formatCurrency(ppvPrice.amount, ppvPrice.currency)} ticket`, tone: "accent" };
-  if (accessModels.includes("subscription")) return { label: "Nexus Premium", tone: "info" };
-  if (accessModels.includes("membership")) return { label: "Channel members", tone: "info" };
+  if (accessModels.includes("subscription")) return { label: "Nexus Premium", short: "Premium", tone: "info" };
+  if (accessModels.includes("membership")) return { label: "Channel members", short: "Members", tone: "info" };
   if (accessModels.includes("ad-supported")) return null;
   return null;
 }
 
 /** Music and podcasts can start from any card, without leaving the page. */
-function ListenButton({ video, shifted, row }: { video: Video; shifted: boolean; row: boolean }) {
+function ListenButton({ video, shifted, row, stacked }: { video: Video; shifted: boolean; row: boolean; stacked: boolean }) {
   const { current, playing, play, toggle } = useMusic();
   const isCurrent = current?.id === video.id;
   const active = isCurrent && playing;
@@ -62,8 +64,12 @@ function ListenButton({ video, shifted, row }: { video: Video; shifted: boolean;
       title={active ? "Pause" : "Play in music player"}
       onClick={() => (isCurrent ? toggle() : play([video]))}
       className={cn(
-        "nx-glass-art absolute top-2.5 z-20 flex size-9 items-center justify-center rounded-full text-white transition-[color,background-color,transform] duration-300 hover:bg-accent hover:text-accent-fg",
-        row
+        "nx-glass-art absolute z-20 flex size-9 items-center justify-center rounded-full text-white transition-[color,background-color,transform] duration-300 hover:bg-accent hover:text-accent-fg",
+        // An upright card is too narrow for two buttons beside its price: this one goes underneath.
+        stacked ? "top-[3.25rem]" : "top-2.5",
+        stacked
+          ? "right-2.5"
+          : row
           ? shifted
             ? "left-[4.5rem] sm:left-[6.5rem]"
             : "left-[7.25rem] sm:left-[9.25rem]"
@@ -158,7 +164,12 @@ export function VideoCard({
 
   const listen =
     isAudioTitle(video) && !href ? (
-      <ListenButton video={video} shifted={Boolean(onToggleWatchlist)} row={isRow} />
+      <ListenButton
+        video={video}
+        shifted={Boolean(onToggleWatchlist)}
+        row={isRow}
+        stacked={upright && Boolean(onToggleWatchlist)}
+      />
     ) : null;
 
   const thumbnail = (
@@ -201,7 +212,14 @@ export function VideoCard({
         {access ? (
           <span className="nx-glass-art inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-2xs font-semibold text-white">
             <IconLock className="size-3 text-accent" />
-            {access.label}
+            {upright && access.short ? (
+              <>
+                <span aria-hidden>{access.short}</span>
+                <span className="sr-only">{access.label}</span>
+              </>
+            ) : (
+              access.label
+            )}
           </span>
         ) : null}
         {video.pricing.sponsored ? (
