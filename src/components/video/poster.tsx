@@ -52,10 +52,10 @@ interface Focus {
  * as supplied.
  */
 const KEY_ART: Array<{ match: RegExp; hero: Focus; upright: Focus }> = [
-  { match: /vid_helio_aurora/, hero: { scale: 1.66, origin: "62% 60%" }, upright: { scale: 1.5, origin: "40% 62%" } },
-  { match: /vid_ledger_water/, hero: { scale: 1.86, origin: "100% 52%" }, upright: { scale: 1.45, origin: "72% 46%" } },
+  { match: /vid_helio_aurora/, hero: { scale: 1.66, origin: "62% 60%" }, upright: { scale: 1.7, origin: "36% 61%" } },
+  { match: /vid_ledger_water/, hero: { scale: 1.86, origin: "100% 52%" }, upright: { scale: 1.45, origin: "76% 46%" } },
   { match: /vid_orbit_session/, hero: { scale: 1.42, origin: "60% 100%" }, upright: { scale: 1.45, origin: "50% 94%" } },
-  { match: /vid_saltmarsh/, hero: { scale: 2.06, origin: "90% 26%" }, upright: { scale: 1.75, origin: "86% 34%" } },
+  { match: /vid_saltmarsh/, hero: { scale: 2.06, origin: "90% 26%" }, upright: { scale: 1.9, origin: "88% 29%" } },
 ];
 
 export interface PosterProps {
