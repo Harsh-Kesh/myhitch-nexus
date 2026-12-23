@@ -28,6 +28,18 @@ export function artFor(
 const TMDB = /^(https:\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//;
 const fitted = (src: string, width: string) => src.replace(TMDB, `$1${width}/`);
 
+/** Every width worth choosing between, for the browser to pick from by how large it is drawn. */
+const widthsOf = (src: string, hero?: boolean) =>
+  TMDB.test(src)
+    ? [
+        ...(hero ? [] : ["w300", "w500"]),
+        "w780",
+        ...(hero ? ["w1280", "w1920_and_h1080_bestv2"] : []),
+      ]
+        .map((width) => `${fitted(src, width)} ${/\d+/.exec(width)![0]}w`)
+        .join(", ")
+    : undefined;
+
 interface Focus {
   scale: number;
   origin: string;
@@ -64,6 +76,11 @@ export interface PosterProps {
   hero?: boolean;
   /** Only its colours will be seen, so a very small copy is enough. */
   ambient?: boolean;
+  /** Behind the one being looked at: a small copy, once everything else has been asked for. */
+  light?: boolean;
+  /** How wide it is drawn, as in the `sizes` of an <img>. */
+  sizes?: string;
+  onLoad?: () => void;
 }
 
 /**
@@ -86,6 +103,9 @@ export function Poster({
   priority,
   hero,
   ambient,
+  light,
+  sizes = hero ? "100vw" : undefined,
+  onLoad,
 }: PosterProps) {
   const [imageError, setImageError] = React.useState(false);
   React.useEffect(() => setImageError(false), [src]);
@@ -122,10 +142,14 @@ export function Poster({
       {hasValidImage ? (
         <>
           <img
-            src={assetPath(fitted(lighter(src!), hero ? "w1920_and_h1080_bestv2" : ambient ? "w300" : upright ? "w500" : "w780"))}
+            src={assetPath(fitted(lighter(src!), ambient || light ? "w300" : hero ? "w1280" : upright ? "w500" : "w780"))}
+            srcSet={sizes && !ambient && !light ? widthsOf(lighter(src!), hero) : undefined}
+            sizes={sizes}
             alt={alt}
             loading={priority || ambient ? "eager" : "lazy"}
+            fetchPriority={ambient || light ? "low" : hero && priority ? "high" : undefined}
             decoding="async"
+            onLoad={onLoad}
             onError={() => setImageError(true)}
             className={cn(imageClass, imgClassName, focus && "!transform-none")}
             style={

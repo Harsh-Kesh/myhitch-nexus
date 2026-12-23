@@ -58,6 +58,8 @@ export function Hero({
   const router = useRouter();
   const [index, setIndex] = React.useState(0);
   const [paused, setPaused] = React.useState(false);
+  /** The first slide's picture has arrived, so there is room to fetch the next one. */
+  const [landed, setLanded] = React.useState(false);
   const stageRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -172,7 +174,12 @@ export function Hero({
                         seed={item.id}
                         contentType={item.contentType}
                         ratio="none"
-                        priority={itemIndex < 2}
+                        // The one in front first and in full. The next one follows once that has
+                        // landed; the edges of the rest need no more than a small copy.
+                        priority={front}
+                        light={!front && !(landed && depth === 1)}
+                        onLoad={front ? () => setLanded(true) : undefined}
+                        sizes="(min-width: 1024px) 56vw, 100vw"
                         hero
                         imgClassName="group-hover:scale-100"
                         className="size-full"
@@ -305,6 +312,7 @@ export function Hero({
                       contentType={item.contentType}
                       ratio="none"
                       priority
+                      sizes="(min-width: 1024px) 14vw, 160px"
                       className="size-full"
                     />
                     <span className="absolute inset-x-0 bottom-0 hidden truncate bg-gradient-to-t from-black/85 to-transparent px-3 pb-2.5 pt-8 text-left text-xs font-semibold text-white lg:block">

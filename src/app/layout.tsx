@@ -37,6 +37,8 @@ export default function RootLayout({
   return (
     <html lang="en-GB" data-theme="dark" suppressHydrationWarning>
       <head>
+        {/* Uploaded pictures and videos live here, and the first of them is needed at once. */}
+        {process.env.NEXT_PUBLIC_SUPABASE_URL ? <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} /> : null}
         <script
           dangerouslySetInnerHTML={{
             __html: `
