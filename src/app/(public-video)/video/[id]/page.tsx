@@ -108,7 +108,7 @@ export default async function VideoDetailPage({
         <script
           type="application/ld+json"
           // Structured data for search engines — see FR-6.1.7 in the SRS.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
         />
       ) : null}
       {/* This route lives under (public-video), a sibling of (public), specifically so

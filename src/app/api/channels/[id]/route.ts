@@ -37,6 +37,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   let body: ChannelSettingsPatch;
   try {
     body = (await request.json()) as ChannelSettingsPatch;
+    // Verification is decided by its own review, never by the channel's own settings form.
+    delete body.verified;
+    delete body.verificationStatus;
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }

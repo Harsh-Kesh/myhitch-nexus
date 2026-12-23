@@ -36,6 +36,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!identity.emailVerified) {
+    return NextResponse.json({ error: "Verify your email address with Google first, then try again." }, { status: 401 });
+  }
+
   const email = identity.email.toLowerCase().trim();
 
   // 1. Find existing account by email
