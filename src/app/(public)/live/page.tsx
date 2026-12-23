@@ -89,10 +89,12 @@ export default function LivePage() {
             title={tab === "all" || tab === "live" ? "Nothing live right now" : "Nothing scheduled here"}
             description={
               tab === "all" || tab === "live"
-                ? "Check the upcoming list, or watch a replay."
+                ? events.length > 0
+                  ? "Check the upcoming list, or watch a replay."
+                  : "When a channel schedules a stream, it shows up here."
                 : "When channels you follow schedule a stream, it shows up in this tab."
             }
-            action={{ label: "Browse channels", href: "/explore" }}
+            action={{ label: "Browse channels", href: "/creators" }}
           />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
