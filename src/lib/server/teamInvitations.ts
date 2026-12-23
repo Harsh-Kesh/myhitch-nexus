@@ -33,18 +33,12 @@ export interface TeamOverview {
 }
 
 export async function listTeamMembers(orgId: string): Promise<TeamOverview> {
-  const orgRow = await queryOne<{ seat_limit: number | null }>(
+  const orgQuery = queryOne<{ seat_limit: number | null }>(
     `select seat_limit from organizations where id = $1`,
     [orgId],
   );
-  // Falls back to 5 only if the org row itself is somehow missing — every real org has
-  // this column populated (defaults to 5 for every existing and new row). A NULL here is
-  // real and deliberate: a super-admin explicitly cleared it for a sales-closed Enterprise
-  // deal (see the migration) — `??` would wrongly collapse that back to 5, so this checks
-  // for the row's absence specifically, not falsiness of the column.
-  const maxSeats = orgRow ? orgRow.seat_limit : 5;
 
-  const memberRows = await query<{
+  const memberQuery = query<{
     id: string;
     account_id: string;
     org_role: "owner" | "editor" | "analyst";
@@ -65,7 +59,7 @@ export async function listTeamMembers(orgId: string): Promise<TeamOverview> {
     [orgId],
   );
 
-  const inviteRows = await query<{
+  const inviteQuery = query<{
     id: string;
     email: string;
     role: "owner" | "editor" | "analyst";
@@ -80,6 +74,15 @@ export async function listTeamMembers(orgId: string): Promise<TeamOverview> {
      order by created_at desc`,
     [orgId],
   );
+
+  const [orgRow, memberRows, inviteRows] = await Promise.all([orgQuery, memberQuery, inviteQuery]);
+
+  // Falls back to 5 only if the org row itself is somehow missing — every real org has
+  // this column populated (defaults to 5 for every existing and new row). A NULL here is
+  // real and deliberate: a super-admin explicitly cleared it for a sales-closed Enterprise
+  // deal (see the migration) — `??` would wrongly collapse that back to 5, so this checks
+  // for the row's absence specifically, not falsiness of the column.
+  const maxSeats = orgRow ? orgRow.seat_limit : 5;
 
   const members: TeamMember[] = memberRows.map((r) => ({
     id: r.id,

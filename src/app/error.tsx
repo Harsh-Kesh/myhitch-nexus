@@ -30,9 +30,8 @@ export default function RouteError({
       title="Something broke on this page"
       description={
         <>
-          The page failed while rendering. Nothing you did caused it, and
-          nothing was lost — the mock data lives in your browser and reseeds on
-          reload.
+          Nothing you did caused it, and nothing you saved was lost. Try again, or go back
+          and carry on from there.
         </>
       }
       detail={

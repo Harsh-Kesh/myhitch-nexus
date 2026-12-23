@@ -3,8 +3,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createConnectOnboardingLink } from "@/lib/server/payouts";
 import { StripeNotConfiguredError } from "@/lib/server/commerce";
-import { getRequestAccount } from "@/lib/server/rbac";
-import { query } from "@/lib/server/db";
+import { belongsToChannel, getRequestAccount } from "@/lib/server/rbac";
 
 export async function POST(request: NextRequest) {
   const account = await getRequestAccount(request);
@@ -21,11 +20,7 @@ export async function POST(request: NextRequest) {
   if (!body.channelId) {
     return NextResponse.json({ error: "channelId is required." }, { status: 400 });
   }
-  const membership = await query(
-    `select 1 from memberships where account_id = $1 and organization_id = $2`,
-    [account.id, body.channelId],
-  );
-  if (membership.length === 0) {
+  if (!(await belongsToChannel(account, body.channelId))) {
     return NextResponse.json({ error: "You aren't a member of that channel." }, { status: 403 });
   }
   const returnPath = body.returnPath?.startsWith("/") ? body.returnPath : "/studio/revenue/";

@@ -1,7 +1,17 @@
 "use client";
 
-import { IconCheck, IconCopy, IconUserOff, IconUserPlus, IconUsers } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconClock,
+  IconCopy,
+  IconFlag,
+  IconUserOff,
+  IconUserPlus,
+  IconUsers,
+} from "@tabler/icons-react";
 import * as React from "react";
+import { Filters, SearchField, Select as FilterSelect } from "@/components/dashboard/dashboard";
+import { useListQuery } from "@/components/dashboard/use-list-query";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -49,7 +59,7 @@ export default function AdminUsersPage() {
   const createUser = useCreateAdminUser();
   const { toast } = useToast();
 
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useListQuery();
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [roleFilter, setRoleFilter] = React.useState("all");
   const [editing, setEditing] = React.useState<AdminUserRow | null>(null);
@@ -213,31 +223,28 @@ export default function AdminUsersPage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">
           <Stat label="Active" value={String(counts.active)} icon={<IconUsers />} />
-          <Stat label="Pending" value={String(counts.pending)} />
+          <Stat icon={<IconClock />} label="Pending" value={String(counts.pending)} />
           <Stat
             label="Suspended"
             value={String(counts.suspended)}
             icon={<IconUserOff />}
           />
-          <Stat label="Flagged" value={String(counts.flagged)} invertDelta />
+          <Stat icon={<IconFlag />} label="Flagged" value={String(counts.flagged)} invertDelta />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
+        <Filters>
+          <SearchField
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search name or email"
-            className="max-w-xs"
-            sizeVariant="sm"
+            aria-label="Search name or email"
           />
-          <Select
+          <FilterSelect
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            sizeVariant="sm"
-            className="w-40"
             aria-label="Filter by status"
           >
             <option value="all">All statuses</option>
@@ -245,12 +252,10 @@ export default function AdminUsersPage() {
             <option value="pending">Pending</option>
             <option value="suspended">Suspended</option>
             <option value="closed">Closed</option>
-          </Select>
-          <Select
+          </FilterSelect>
+          <FilterSelect
             value={roleFilter}
             onChange={(event) => setRoleFilter(event.target.value)}
-            sizeVariant="sm"
-            className="w-40"
             aria-label="Filter by role"
           >
             <option value="all">All roles</option>
@@ -259,8 +264,8 @@ export default function AdminUsersPage() {
                 {role}
               </option>
             ))}
-          </Select>
-        </div>
+          </FilterSelect>
+        </Filters>
 
         {isLoading ? (
           <TableSkeleton rows={8} cols={6} />

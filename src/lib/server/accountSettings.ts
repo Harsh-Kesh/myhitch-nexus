@@ -72,3 +72,48 @@ export async function updateAccount(
   if (rows.length === 0) return { outcome: "not_found" };
   return { outcome: "success" };
 }
+
+/** What a signed-in account has chosen for notifications, privacy and parental controls, over
+ * the defaults. Null only if the account is gone. */
+export async function getAccountPreferences(accountId: string) {
+  const rows = await query(
+    `SELECT notification_preferences, privacy_settings, parental_controls
+     FROM accounts
+     WHERE id = $1`,
+    [accountId]
+  );
+
+  if (!rows.length) return null;
+
+  const row = rows[0];
+
+  const defaultNotificationPrefs = {
+    "new-upload": { email: true, inApp: true },
+    "live-starting": { email: true, inApp: true },
+    reply: { email: false, inApp: true },
+    mention: { email: false, inApp: true },
+    "purchase-receipt": { email: true, inApp: false },
+    "rental-expiring": { email: true, inApp: true },
+    payout: { email: true, inApp: false },
+    policy: { email: true, inApp: false },
+  };
+
+  const defaultPrivacy = {
+    watchHistoryVisible: false,
+    watchlistPublic: false,
+    personalisedRecommendations: true,
+    personalisedAds: false,
+  };
+
+  const defaultParentalControls = {
+    enabled: true,
+    maxAgeRating: "12",
+    pin: "••••",
+  };
+
+  return {
+    notificationPreferences: { ...defaultNotificationPrefs, ...row.notification_preferences },
+    privacy: { ...defaultPrivacy, ...row.privacy_settings },
+    parentalControls: { ...defaultParentalControls, ...row.parental_controls }
+  };
+}

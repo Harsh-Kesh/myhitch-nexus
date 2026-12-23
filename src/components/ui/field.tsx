@@ -63,7 +63,7 @@ export function Field({
 /* ------------------------------- Input ---------------------------------- */
 
 const controlBase =
-  "w-full rounded border bg-surface-2 text-fg placeholder:text-fg-subtle transition-colors hover:border-border-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed";
+  "nx-field w-full rounded border bg-surface-2 text-fg placeholder:text-fg-subtle transition-colors hover:border-border-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;
@@ -81,6 +81,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const input = (
       <input
         ref={ref}
+        data-size={sizeVariant}
         aria-invalid={invalid || undefined}
         className={cn(
           controlBase,
@@ -179,17 +180,21 @@ export interface SelectProps
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   function Select({ className, invalid, sizeVariant = "md", children, ...props }, ref) {
+    // The box around the select sets the width and the select fills it, so the arrow stays
+    // inside even where a phone layout stretches the box.
+    const widths = /(?:^|\s)(?:\S+:)?(?:max-|min-)?w-\S+/g;
     return (
-      <div className={cn("relative", className?.match(/(?:\S+:)?(?:max-|min-)?w-\S+/g)?.join(" "))}>
+      <div className={cn("relative", className?.match(widths)?.join(" "))}>
         <select
           ref={ref}
+          data-size={sizeVariant}
           aria-invalid={invalid || undefined}
           className={cn(
             controlBase,
             sizeVariant === "sm" ? "h-9 text-sm" : "h-11 text-sm",
             "appearance-none pl-3 pr-9",
             invalid ? "border-danger" : "border-border",
-            className,
+            className?.replace(widths, ""),
           )}
           {...props}
         >

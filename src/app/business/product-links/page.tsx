@@ -1,6 +1,14 @@
 "use client";
 
-import { IconLink, IconPlus, IconShoppingBag, IconTrash } from "@tabler/icons-react";
+import {
+  IconClick,
+  IconLink,
+  IconPercentage,
+  IconPlus,
+  IconShoppingBag,
+  IconShoppingCart,
+  IconTrash,
+} from "@tabler/icons-react";
 import * as React from "react";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge } from "@/components/ui/badge";
@@ -189,11 +197,11 @@ export default function ProductLinksPage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Stat label="Total clicks" value={compactNumber(totals.clicks)} />
-          <Stat label="Conversions" value={compactNumber(totals.conversions)} />
-          <Stat label="Conversion rate" value={formatPercent(conversionRate, 1)} />
+          <Stat icon={<IconClick />} label="Total clicks" value={compactNumber(totals.clicks)} />
+          <Stat icon={<IconShoppingCart />} label="Conversions" value={compactNumber(totals.conversions)} />
+          <Stat icon={<IconPercentage />} label="Conversion rate" value={formatPercent(conversionRate, 1)} />
         </div>
 
         {links.length === 0 ? (
@@ -215,9 +223,8 @@ export default function ProductLinksPage() {
         <Card>
           <CardBody>
             <p className="text-xs leading-relaxed text-fg-subtle">
-              Product links, clicks and &quot;Shop this video&quot; cards are real — but
-              there&apos;s no real Mart product catalogue or checkout to link to yet, so
-              mart_product_id is a stand-in identifier, not a real product lookup.
+              Links and clicks are counted. Nexus can&rsquo;t look products up in MYHitch Mart
+              yet, so check each product ID yourself before you save it.
             </p>
           </CardBody>
         </Card>

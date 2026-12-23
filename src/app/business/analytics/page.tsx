@@ -1,6 +1,13 @@
 "use client";
 
-import { IconClick, IconEye, IconTargetArrow, IconUsers } from "@tabler/icons-react";
+import {
+  IconCircleCheck,
+  IconClick,
+  IconClockHour4,
+  IconEye,
+  IconTargetArrow,
+  IconUsers,
+} from "@tabler/icons-react";
 import * as React from "react";
 import {
   Area,
@@ -91,7 +98,7 @@ export default function BusinessAnalyticsPage() {
         }
       />
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {isLoading || !data ? (
           <RailSkeleton count={4} />
         ) : (
@@ -104,6 +111,7 @@ export default function BusinessAnalyticsPage() {
                 icon={<IconEye />}
               />
               <Stat
+                icon={<IconClockHour4 />}
                 label="Watch time"
                 value={formatWatchHours(data.totals.watchTimeSeconds)}
                 delta={data.deltas.watchTime}
@@ -115,6 +123,7 @@ export default function BusinessAnalyticsPage() {
                 icon={<IconUsers />}
               />
               <Stat
+                icon={<IconCircleCheck />}
                 label="Completion"
                 value={formatPercent(data.totals.completionRate, 0)}
               />
@@ -257,7 +266,7 @@ export default function BusinessAnalyticsPage() {
                       title={isRealChannel ? "Not enough viewers yet" : "No data"}
                       description={
                         isRealChannel
-                          ? "Real viewer location is captured, but this range doesn't have enough viewers to show a breakdown without risking identifying someone."
+                          ? "Not enough viewers in this period to show this without pointing to someone."
                           : undefined
                       }
                     />
@@ -288,7 +297,7 @@ export default function BusinessAnalyticsPage() {
                       title={isRealChannel ? "Not enough viewers yet" : "No data"}
                       description={
                         isRealChannel
-                          ? "Real device tracking is captured, but this range doesn't have enough viewers to show a breakdown without risking identifying someone."
+                          ? "Not enough viewers in this period to show this without pointing to someone."
                           : undefined
                       }
                     />

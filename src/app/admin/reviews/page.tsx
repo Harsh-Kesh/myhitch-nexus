@@ -116,7 +116,7 @@ function ReviewQueue() {
         />
       </PageHeader>
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {isLoading ? (
           <RailSkeleton count={4} />
         ) : items.length === 0 ? (

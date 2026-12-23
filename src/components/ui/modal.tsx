@@ -104,7 +104,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         className={cn(
-          "relative z-10 w-full rounded-t-lg border border-border-strong/60 bg-surface shadow-lg animate-slide-up sm:rounded-lg",
+          "nx-modal relative z-10 w-full rounded-t-lg border border-border-strong/60 bg-surface shadow-lg animate-slide-up sm:rounded-lg",
           SIZES[size],
         )}
       >

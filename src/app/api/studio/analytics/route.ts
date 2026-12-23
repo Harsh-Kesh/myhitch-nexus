@@ -3,8 +3,7 @@
 // is and isn't real yet.
 import { NextResponse, type NextRequest } from "next/server";
 import { getRealCreatorAnalytics, type AnalyticsRange } from "@/lib/server/analytics";
-import { getRequestAccount } from "@/lib/server/rbac";
-import { query } from "@/lib/server/db";
+import { belongsToChannel, getRequestAccount } from "@/lib/server/rbac";
 
 const VALID_RANGES: AnalyticsRange[] = ["7d", "28d", "90d", "365d"];
 
@@ -17,11 +16,7 @@ export async function GET(request: NextRequest) {
   if (!channelId) {
     return NextResponse.json({ error: "channelId is required." }, { status: 400 });
   }
-  const membership = await query(`select 1 from memberships where account_id = $1 and organization_id = $2`, [
-    account.id,
-    channelId,
-  ]);
-  if (membership.length === 0) {
+  if (!(await belongsToChannel(account, channelId))) {
     return NextResponse.json({ error: "You aren't a member of that channel." }, { status: 403 });
   }
 

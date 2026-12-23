@@ -25,6 +25,7 @@ import {
   useCurrentUser,
   useSubscriptions,
   useSwitchProfile,
+  useSetAccountPicture,
   useUpdateUser,
 } from "@/lib/mock-api/hooks";
 import type { AgeRating, ViewerProfile } from "@/lib/mock-api/types";
@@ -49,6 +50,7 @@ export default function ProfilePage() {
   const { toast } = useToast();
 
   const avatarInputRef = React.useRef<HTMLInputElement>(null);
+  const setPicture = useSetAccountPicture();
 
   const [addOpen, setAddOpen] = React.useState(false);
   const [upgradeOpen, setUpgradeOpen] = React.useState(false);
@@ -76,6 +78,11 @@ export default function ProfilePage() {
   }, [user]);
 
   const isRealAccount = user ? looksLikeRealId(user.id) : false;
+  const changePicture = (file: File | null) =>
+    setPicture.mutate(file, {
+      onSuccess: () => toast({ title: file ? "Picture updated" : "Picture removed" }),
+      onError: (error) => toast({ title: "The picture didn't change", description: error.message, tone: "error" }),
+    });
   // Real `plan` field, not string-matching id/name — see account/settings's identical fix.
   const hasFamilyPlan = subscriptions.some((s) => s.status === "active" && s.plan === "family");
 
@@ -215,7 +222,7 @@ export default function ProfilePage() {
           "18": "18+",
         };
 
-        const res = await fetch("/api/account/profiles", {
+        const res = await fetch("/api/account/profiles/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -276,7 +283,7 @@ export default function ProfilePage() {
 
     if (isRealAccount) {
       try {
-        const res = await fetch(`/api/account/profiles/${profileId}`, {
+        const res = await fetch(`/api/account/profiles/${profileId}/`, {
           method: "DELETE",
         });
         if (!res.ok) {
@@ -423,12 +430,17 @@ export default function ProfilePage() {
             <input
               ref={avatarInputRef}
               type="file"
-              accept="image/*"
+              accept={isRealAccount ? "image/jpeg,image/png,image/webp" : "image/*"}
               aria-label="Upload profile photo"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
+                if (isRealAccount) {
+                  changePicture(file);
+                  event.target.value = "";
+                  return;
+                }
                 updateUser.mutate(
                   { avatarUrl: URL.createObjectURL(file) },
                   { onSuccess: () => toast({ title: "Avatar updated" }) },
@@ -444,28 +456,25 @@ export default function ProfilePage() {
             />
             <div>
               <p className="text-sm font-medium text-fg">Account avatar</p>
-              {isRealAccount ? (
-                <p className="mt-0.5 text-xs text-fg-muted">
-                  Avatar uploads arrive with the media pipeline — your colours are
-                  generated for now.
-                </p>
-              ) : (
-                <>
-                  <p className="mt-0.5 text-xs text-fg-muted">
-                    Shown on your comments and channel.
-                  </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="mt-2"
-                    loading={updateUser.isPending}
-                    onClick={() => avatarInputRef.current?.click()}
-                  >
-                    <IconPencil />
-                    Change
+              <p className="mt-0.5 text-xs text-fg-muted">
+                {isRealAccount ? "JPG, PNG or WebP, up to 5 MB." : "Shown on your comments and channel."}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={updateUser.isPending || setPicture.isPending}
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  <IconPencil />
+                  Change
+                </Button>
+                {isRealAccount && user.avatarUrl ? (
+                  <Button variant="ghost" size="sm" disabled={setPicture.isPending} onClick={() => changePicture(null)}>
+                    Remove
                   </Button>
-                </>
-              )}
+                ) : null}
+              </div>
             </div>
           </div>
 

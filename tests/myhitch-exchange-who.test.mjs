@@ -41,13 +41,11 @@ beforeEach(() => {
   logged = [];
   person = { roles: ["business"], channel: "channel-1", orgRole: "owner", auth0: "auth0|owner" };
   globalThis.fakeDb = (sql) => {
-    if (sql.includes("from sessions")) return person ? [{ id: "account-1" }] : [];
-    if (sql.includes("from account_roles")) return person.roles.map((role) => ({ role }));
+    if (sql.includes("from sessions")) return person ? [{ id: "account-1", roles: person.roles, channel_id: person.channel }] : [];
     if (sql.includes("a.auth0_user_id")) {
       assert.match(sql, /m\.org_role = 'owner'/);
       return person.orgRole === "owner" ? [{ auth0_user_id: person.auth0 }] : [];
     }
-    if (sql.includes("from memberships")) return person.channel ? [{ organization_id: person.channel }] : [];
     throw new Error(`Unexpected query: ${sql}`);
   };
 });

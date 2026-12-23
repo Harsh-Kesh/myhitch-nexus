@@ -1,6 +1,12 @@
 "use client";
 
-import { IconCreditCard, IconExternalLink, IconFileInvoice, IconHeadset } from "@tabler/icons-react";
+import {
+  IconCreditCard,
+  IconExternalLink,
+  IconFileInvoice,
+  IconHeadset,
+  IconWallet,
+} from "@tabler/icons-react";
 import * as React from "react";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge } from "@/components/ui/badge";
@@ -135,7 +141,7 @@ export default function BillingPage() {
         description="Nexus Business subscription plan, commercial advertising spend, campaign invoices, and priority support status."
       />
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {/* Nexus Business Subscription Overview — real: sourced from the account's own
             active Stripe subscription, the same one /business/layout.tsx's
             checkRealPlanActive() gate already requires to reach this page at all. */}
@@ -229,6 +235,7 @@ export default function BillingPage() {
             icon={<IconFileInvoice />}
           />
           <Stat
+            icon={<IconWallet />}
             label="Committed budget"
             value={formatCurrency(committed, "AUD", { compact: true })}
             hint="Active and pending campaigns"
@@ -271,7 +278,7 @@ export default function BillingPage() {
                   toast({
                     title: "Payment method",
                     description: isRealAccount
-                      ? "Changing your card isn't built yet — cancel and re-subscribe with a different card for now."
+                      ? "To use a different card, cancel this plan and subscribe again with the new one."
                       : "Payment details are never collected in this prototype.",
                     tone: "info",
                   })
@@ -299,7 +306,7 @@ export default function BillingPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Invoices" description="Real receipts from Stripe for this plan's past payments." />
+          <CardHeader title="Invoices" description="Receipts from Stripe for this plan's past payments." />
           <CardBody className="p-0">
             {businessPurchases.length === 0 ? (
               <div className="p-6">

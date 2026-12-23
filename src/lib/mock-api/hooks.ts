@@ -1,11 +1,13 @@
 "use client";
 
+import * as React from "react";
 import {
   useMutation,
   useQuery,
   useQueryClient,
   type UseQueryOptions,
 } from "@tanstack/react-query";
+import { usePlaybackPreference } from "@/lib/playback-preferences";
 import * as api from "./index";
 import type {
   AnalyticsRange,
@@ -115,6 +117,34 @@ export const useSearchVideos = (filters: SearchFilters, opts?: Opts<Awaited<Retu
 export const useVideo = (id: string) =>
   useQuery({ queryKey: qk.video(id), queryFn: () => api.getVideo(id), enabled: Boolean(id) });
 
+/** Starts reading a video's page while someone is still pointing at its card, so it is ready
+ * when they click. A mouse passing over a row of cards asks for nothing: it has to rest. */
+export function useReadyVideo(id: string, off = false) {
+  const client = useQueryClient();
+  const [saveData] = usePlaybackPreference("dataSaver");
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+  if (off || saveData) return {};
+
+  const start = () => {
+    void client.prefetchQuery({ queryKey: qk.video(id), queryFn: () => api.getVideo(id), staleTime: 30_000 });
+    if (api.looksLikeRealId(id)) {
+      void client.prefetchQuery({
+        queryKey: qk.entitlement(id),
+        queryFn: () => api.getEntitlement("", id),
+        staleTime: 30_000,
+      });
+    }
+  };
+  return {
+    onPointerEnter: (event: React.PointerEvent) => {
+      if (event.pointerType === "mouse") timer.current = setTimeout(start, 120);
+    },
+    onPointerLeave: () => clearTimeout(timer.current),
+    onPointerDown: start,
+  };
+}
+
 export const useRelatedVideos = (id: string) =>
   useQuery({
     queryKey: qk.related(id),
@@ -212,7 +242,8 @@ export const useEntitlement = (videoId: string, userId = "usr_viewer", ready = t
   useQuery({
     queryKey: qk.entitlement(videoId),
     queryFn: () => api.getEntitlement(userId, videoId),
-    enabled: Boolean(videoId) && ready,
+    // A real video's answer comes from the server, which knows who is asking already.
+    enabled: Boolean(videoId) && (ready || api.looksLikeRealId(videoId)),
   });
 
 export const useRequestCountry = () =>
@@ -258,17 +289,88 @@ export function useStartSubscription() {
 
 export const useWatchProgress = (videoId: string) => {
   const profileId = useActiveProfileId();
+  const signedIn = useIsSignedIn();
   return useQuery({
     queryKey: qk.watchProgress(videoId, profileId),
     queryFn: () => api.getWatchProgress(videoId),
-    enabled: Boolean(videoId),
+    enabled: Boolean(videoId) && signedIn,
   });
 };
 
 export const useContinueWatching = () => {
   const profileId = useActiveProfileId();
-  return useQuery({ queryKey: qk.continueWatching(profileId), queryFn: api.getContinueWatching });
+  const signedIn = useIsSignedIn();
+  return useQuery({
+    queryKey: qk.continueWatching(profileId),
+    queryFn: api.getContinueWatching,
+    enabled: signedIn,
+  });
 };
+
+/** The link an uploaded title plays from. It lasts at least two hours, so it's asked for once a visit. */
+export function useMediaSource(video: Video | null | undefined, allowed: boolean) {
+  const profileId = useActiveProfileId();
+  const enabled = Boolean(allowed && video?.uploaded);
+  const query = useQuery({
+    queryKey: ["media-source", video?.id, profileId],
+    queryFn: () => api.getMediaSource(video!),
+    enabled,
+    staleTime: 60 * 60_000,
+    gcTime: 60 * 60_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
+  return {
+    url: enabled ? (query.data ?? null) : null,
+    pending: enabled && query.isPending,
+    failed: enabled && query.isError,
+    renew: () => void query.refetch(),
+  };
+}
+
+export function useClearWatchHistory() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: api.clearWatchHistory,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["continue-watching"] });
+      client.invalidateQueries({ queryKey: ["progress"] });
+      client.invalidateQueries({ queryKey: qk.featured });
+    },
+  });
+}
+
+export const useSignedInDevices = () => {
+  const signedIn = useIsSignedIn();
+  return useQuery({ queryKey: ["signed-in-devices"], queryFn: api.getSignedInDevices, enabled: signedIn });
+};
+
+export function useSignOutDevice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id?: string) => api.signOutDevice(id),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["signed-in-devices"] }),
+  });
+}
+
+export function useSetAccountPicture() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: api.setAccountPicture,
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.user }),
+  });
+}
+
+export function useDeleteVideo() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: api.deleteVideo,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["channel-videos"] });
+      client.invalidateQueries({ queryKey: ["video"] });
+    },
+  });
+}
 
 export function useSaveWatchProgress() {
   const client = useQueryClient();
@@ -419,12 +521,14 @@ export function useModerateComment(channelId: string) {
   });
 }
 
-export const useMyRating = (videoId: string) =>
-  useQuery({
+export const useMyRating = (videoId: string) => {
+  const signedIn = useIsSignedIn();
+  return useQuery({
     queryKey: qk.myRating(videoId),
     queryFn: () => api.getMyRating(videoId),
-    enabled: Boolean(videoId),
+    enabled: Boolean(videoId) && signedIn,
   });
+};
 
 export function useRateVideo(videoId: string) {
   const client = useQueryClient();
@@ -452,8 +556,10 @@ export function useReportVideo(videoId: string) {
   });
 }
 
-export const useWatchlist = () =>
-  useQuery({ queryKey: qk.watchlist, queryFn: api.getWatchlist });
+export const useWatchlist = () => {
+  const signedIn = useIsSignedIn();
+  return useQuery({ queryKey: qk.watchlist, queryFn: api.getWatchlist, enabled: signedIn });
+};
 
 export function useToggleWatchlist() {
   const client = useQueryClient();
@@ -580,7 +686,13 @@ export const useLiveEvents = (status?: LiveEvent["status"]) =>
   useQuery({ queryKey: qk.liveEvents(status), queryFn: () => api.getLiveEvents(status) });
 
 export const useLiveEvent = (id: string) =>
-  useQuery({ queryKey: qk.liveEvent(id), queryFn: () => api.getLiveEvent(id), enabled: Boolean(id) });
+  useQuery({
+    queryKey: qk.liveEvent(id),
+    queryFn: () => api.getLiveEvent(id),
+    enabled: Boolean(id),
+    // Going live, ending and slow mode are all the host's doing: viewers find out here.
+    refetchInterval: (query) => (query.state.data?.status === "ended" ? false : 15_000),
+  });
 
 export const useChannelLiveEvents = (channelId: string) =>
   useQuery({
@@ -649,6 +761,7 @@ export const useChatMessages = (eventId: string) =>
     queryKey: qk.chat(eventId),
     queryFn: () => api.getChatMessages(eventId),
     enabled: Boolean(eventId),
+    refetchInterval: api.looksLikeRealId(eventId) ? 4_000 : false,
   });
 
 export function useSendChatMessage(eventId: string) {
@@ -668,13 +781,18 @@ export function useModerateChatMessage(eventId: string) {
     }: {
       messageId: string;
       action: "hold" | "remove" | "restore";
-    }) => api.moderateChatMessage(messageId, action),
+    }) => api.moderateChatMessage(eventId, messageId, action),
     onSuccess: () => client.invalidateQueries({ queryKey: qk.chat(eventId) }),
   });
 }
 
 export const usePolls = (eventId: string) =>
-  useQuery({ queryKey: qk.polls(eventId), queryFn: () => api.getPolls(eventId), enabled: Boolean(eventId) });
+  useQuery({
+    queryKey: qk.polls(eventId),
+    queryFn: () => api.getPolls(eventId),
+    enabled: Boolean(eventId),
+    refetchInterval: api.looksLikeRealId(eventId) ? 10_000 : false,
+  });
 
 export function useVotePoll(eventId: string) {
   const client = useQueryClient();
@@ -957,8 +1075,8 @@ export const useVideoProductLinkCards = (videoId: string) =>
 
 /* -------------------------------- Admin --------------------------------- */
 
-export const useAdminSummary = () =>
-  useQuery({ queryKey: qk.adminSummary, queryFn: api.getAdminSummary });
+export const useAdminSummary = (enabled = true) =>
+  useQuery({ queryKey: qk.adminSummary, queryFn: api.getAdminSummary, enabled });
 
 export const useAdminFinance = () =>
   useQuery({ queryKey: qk.adminFinance, queryFn: api.getAdminFinance });
@@ -1134,6 +1252,10 @@ export function useUpdateConfigTable() {
 export const useCurrentUser = () =>
   useQuery({ queryKey: qk.user, queryFn: api.getCurrentUser });
 
+/** False until we know, and for a visitor: what belongs to an account (watchlist, progress,
+ * notifications) is only asked for once there is one. */
+export const useIsSignedIn = (): boolean => Boolean(useCurrentUser().data);
+
 /** A signed-in account's own real channel — never the shared mock demo persona
  * (ch_helio/ch_mara). An account with no channel of its own gets null, not someone
  * else's data — see business-shell.tsx/studio-shell.tsx for the empty-state gate this
@@ -1160,7 +1282,8 @@ export function useLogin() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: api.login,
-    onSuccess: () => client.invalidateQueries({ queryKey: qk.user }),
+    // Who is asking changes every answer (what they may watch, their lists), not just this one.
+    onSuccess: () => client.invalidateQueries(),
   });
 }
 
@@ -1224,8 +1347,10 @@ export function useResumeSubscription() {
   });
 }
 
-export const useNotifications = () =>
-  useQuery({ queryKey: qk.notifications, queryFn: api.getNotifications });
+export const useNotifications = () => {
+  const signedIn = useIsSignedIn();
+  return useQuery({ queryKey: qk.notifications, queryFn: api.getNotifications, enabled: signedIn });
+};
 
 export function useMarkNotificationsRead() {
   const client = useQueryClient();
@@ -1262,14 +1387,18 @@ export function useLogout() {
     // payload on screen until an unrelated refetch or a manual reload happened to
     // clear it.
     onSuccess: () => {
+      // These are only asked for while someone is signed in, so marking them out of date
+      // would leave the last person's on screen: drop them.
+      client.setQueryData(qk.user, null);
+      for (const queryKey of [["continue-watching"], ["watch-progress"], ["my-rating"], qk.watchlist, qk.notifications]) {
+        client.removeQueries({ queryKey });
+      }
       client.invalidateQueries({ queryKey: qk.user });
       client.invalidateQueries({ queryKey: qk.featured });
-      // Prefix match — clears every profile's cached continue-watching/my-playlists
-      // variant at once, not just whichever profile happened to be active when this
-      // fired (queryKey now includes profileId — see useActiveProfileId's own comment).
-      client.invalidateQueries({ queryKey: ["continue-watching"] });
+      // Prefix match — clears every profile's cached my-playlists variant at once, not just
+      // whichever profile happened to be active when this fired (queryKey now includes
+      // profileId — see useActiveProfileId's own comment).
       client.invalidateQueries({ queryKey: MY_PLAYLISTS_PREFIX });
-      client.invalidateQueries({ queryKey: qk.watchlist });
       client.invalidateQueries({ queryKey: qk.following });
     },
   });
@@ -1439,14 +1568,14 @@ export function useCommentSettings() {
   const query = useQuery({
     queryKey: ['comment-settings'],
     queryFn: async () => {
-      const res = await fetch('/api/studio/comments/settings');
+      const res = await fetch('/api/studio/comments/settings/');
       if (!res.ok) throw new Error('Failed to load settings');
       return res.json() as Promise<{ holdLinks: boolean, holdNewAccounts: boolean, blockedWords: string[] }>;
     }
   });
   const mutation = useMutation({
     mutationFn: async (data: { holdLinks?: boolean, holdNewAccounts?: boolean, blockedWords?: string[] }) => {
-      const res = await fetch('/api/studio/comments/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      const res = await fetch('/api/studio/comments/settings/', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       if (!res.ok) throw new Error('Failed to save settings');
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['comment-settings'] })

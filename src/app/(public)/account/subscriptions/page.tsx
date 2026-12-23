@@ -188,7 +188,9 @@ export default function SubscriptionsPage() {
                 ? `Billed ${activePlanInfo.interval} at ${formatCurrency(activePlanInfo.amount, activePlanInfo.currency)} — renews ${formatDate(activePlanInfo.renewsAt, "long")}`
                 : activePlanInfo.name === "Nexus Creator Plan"
                   ? "You have full Creator Studio, video uploading, and monetization access. Note: this is a creator role, not a paid viewer subscription."
-                  : "You are currently watching on the free ad-supported tier. Upgrade to unlock ad-free streaming, 4K HDR, and Family multi-profile switching."
+                  : activePlanInfo.isActiveSubscription
+                    ? "Your plan is active."
+                    : "You are currently watching on the free ad-supported tier. Upgrade to unlock ad-free streaming, 4K HDR, and Family multi-profile switching."
           }
           action={
             <Button variant="primary" size="sm" href="/plans">
@@ -405,7 +407,7 @@ function SubscriptionCard({
               toast({
                 title: "Payment method",
                 description: isRealAccount
-                  ? "Changing your card isn't built yet — cancel and re-subscribe with a different card for now."
+                  ? "To use a different card, cancel this plan and subscribe again with the new one."
                   : "Payment details are never collected in this prototype.",
                 tone: "info",
               })

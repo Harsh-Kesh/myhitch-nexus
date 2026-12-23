@@ -1,6 +1,13 @@
 "use client";
 
-import { IconDownload, IconMail, IconUserSearch } from "@tabler/icons-react";
+import {
+  IconCircleCheck,
+  IconDownload,
+  IconMail,
+  IconSparkles,
+  IconUserCheck,
+  IconUserSearch,
+} from "@tabler/icons-react";
 import Link from "next/link";
 import * as React from "react";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
@@ -12,7 +19,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
-import { useToast } from "@/components/ui/toast";
 import { downloadLeadsCsv } from "@/lib/mock-api";
 import { useLeads, useOwnedChannelId, useUpdateLeadStatus, useVideo } from "@/lib/mock-api/hooks";
 import type { Lead } from "@/lib/mock-api/types";
@@ -30,7 +36,6 @@ export default function LeadsPage() {
   const channelId = ownedChannelId ?? "";
   const { data: leads = [] } = useLeads(channelId);
   const updateStatus = useUpdateLeadStatus(channelId);
-  const { toast } = useToast();
 
   const [tab, setTab] = React.useState("all");
   const [detail, setDetail] = React.useState<Lead | null>(null);
@@ -57,12 +62,12 @@ export default function LeadsPage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">
-          <Stat label="New" value={String(counts.new)} />
-          <Stat label="Contacted" value={String(counts.contacted)} />
-          <Stat label="Qualified" value={String(counts.qualified)} />
-          <Stat label="Closed" value={String(counts.closed)} />
+          <Stat icon={<IconSparkles />} label="New" value={String(counts.new)} />
+          <Stat icon={<IconMail />} label="Contacted" value={String(counts.contacted)} />
+          <Stat icon={<IconUserCheck />} label="Qualified" value={String(counts.qualified)} />
+          <Stat icon={<IconCircleCheck />} label="Closed" value={String(counts.closed)} />
         </div>
 
         <Tabs
@@ -115,11 +120,10 @@ export default function LeadsPage() {
             <Button
               variant="primary"
               onClick={() => {
-                toast({
-                  title: "Reply drafted",
-                  description: "No email is sent — delivery is out of scope.",
-                  tone: "info",
-                });
+                if (!detail) return;
+                const quoted = detail.message ? `\n\n${detail.name} wrote:\n${detail.message}` : "";
+                window.location.href = `mailto:${encodeURIComponent(detail.email)}?subject=${encodeURIComponent("Your enquiry on MYHitch Nexus")}&body=${encodeURIComponent(`Hi ${detail.name},\n${quoted}`)}`;
+                if (detail.status === "new") updateStatus.mutate({ id: detail.id, status: "contacted" });
                 setDetail(null);
               }}
             >

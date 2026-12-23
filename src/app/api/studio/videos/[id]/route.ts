@@ -5,7 +5,7 @@
 // (title/description/categories/tags/rights/pricing/etc — see updateVideoDetails()'s own
 // header comment for why this didn't exist at all until now).
 import { NextResponse, type NextRequest } from "next/server";
-import { updateVideoDetails, updateVideoStatus, type UpdateVideoDetailsInput } from "@/lib/server/videoPublishing";
+import { deleteVideo, updateVideoDetails, updateVideoStatus, type UpdateVideoDetailsInput } from "@/lib/server/videoPublishing";
 import { getRequestAccount } from "@/lib/server/rbac";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -54,5 +54,33 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   } catch (err) {
     console.error(`PATCH /api/studio/videos/${id} failed`, err);
     return NextResponse.json({ error: "Failed to update the video." }, { status: 500 });
+  }
+}
+
+/** DELETE /api/studio/videos/[id] — removes a video for good (see deleteVideo()). */
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const account = await getRequestAccount(request);
+  if (!account) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+  const { id } = await params;
+  try {
+    const result = await deleteVideo(account, id);
+    switch (result.outcome) {
+      case "not_found":
+        return NextResponse.json({ error: "Video not found." }, { status: 404 });
+      case "not_channel_member":
+        return NextResponse.json({ error: "You don't own this video." }, { status: 403 });
+      case "must_keep":
+        return NextResponse.json(
+          { error: "This video has sales, advertising or a copyright case, so its record has to be kept. Archive it to take it down." },
+          { status: 409 },
+        );
+      case "success":
+        return NextResponse.json({ id });
+    }
+  } catch (err) {
+    console.error(`DELETE /api/studio/videos/${id} failed`, err);
+    return NextResponse.json({ error: "Failed to delete the video." }, { status: 500 });
   }
 }

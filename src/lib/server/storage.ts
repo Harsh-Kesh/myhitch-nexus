@@ -76,7 +76,7 @@ export async function createMasterUploadUrl(
 ): Promise<{ path: string; signedUrl: string; token: string }> {
   if (fileSizeBytes > MAX_MASTER_UPLOAD_BYTES) {
     throw new Error(
-      `File is too large for this preview build (max ${Math.round(MAX_MASTER_UPLOAD_BYTES / (1024 * 1024))}MB).`,
+      `File is too large (max ${Math.round(MAX_MASTER_UPLOAD_BYTES / (1024 * 1024))}MB).`,
     );
   }
 
@@ -87,6 +87,12 @@ export async function createMasterUploadUrl(
     throw new Error(`Failed to create an upload URL: ${error?.message ?? "unknown error"}`);
   }
   return { path, signedUrl: data.signedUrl, token: data.token };
+}
+
+/** Removes a deleted video's original file. */
+export async function removeMaster(path: string, kind: "video" | "audio" = "video"): Promise<void> {
+  const { error } = await getClient().storage.from(masterBucketFor(kind)).remove([path]);
+  if (error) throw new Error(`Failed to remove the master file: ${error.message}`);
 }
 
 /** Thumbnails are small (a few MB at most) and public — no signed-URL dance needed,
@@ -204,7 +210,7 @@ export async function createEnterpriseTransferUploadUrl(
 ): Promise<{ path: string; signedUrl: string; token: string }> {
   if (fileSizeBytes > MAX_ENTERPRISE_TRANSFER_BYTES) {
     throw new Error(
-      `File is too large for this preview build (max ${Math.round(MAX_ENTERPRISE_TRANSFER_BYTES / (1024 * 1024 * 1024))}GB).`,
+      `File is too large (max ${Math.round(MAX_ENTERPRISE_TRANSFER_BYTES / (1024 * 1024 * 1024))}GB).`,
     );
   }
   const path = `${orgId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${fileName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;

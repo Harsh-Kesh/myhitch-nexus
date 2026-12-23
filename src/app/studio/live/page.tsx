@@ -148,7 +148,7 @@ export default function StudioLivePage() {
         }
       />
 
-      <PageBody className="space-y-4">
+      <PageBody>
         <Tabs
           value={tab}
           onChange={setTab}
@@ -468,7 +468,7 @@ function EventCard({
         }
       />
       <CardBody className="space-y-4">
-        {event.status === "live" ? (
+        {event.status === "live" && event.streamKey ? (
           <div className="flex flex-wrap gap-6 rounded-lg border border-border bg-surface-2 p-4">
             <div>
               <p className="text-2xs text-fg-subtle">
@@ -493,52 +493,58 @@ function EventCard({
           </div>
         ) : null}
 
-        {/* Stream key */}
-        <div className="rounded-lg border border-border p-4">
-          <p className="text-xs font-semibold text-fg-subtle">
-            Encoder settings
-          </p>
-          <div className="mt-3 space-y-2.5">
-            <KeyRow label="Ingest URL" value={event.ingestUrl} />
-            <div>
-              <p className="mb-1 text-2xs text-fg-subtle">
-                Stream key
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-fg">
-                  {revealed ? event.streamKey : "•".repeat(event.streamKey.length)}
-                </code>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={revealed ? "Hide stream key" : "Reveal stream key"}
-                  onClick={onToggleReveal}
-                >
-                  {revealed ? <IconEyeOff /> : <IconEye />}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Copy stream key"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(event.streamKey).catch(() => {});
-                    toast({ title: "Stream key copied" });
-                  }}
-                >
-                  <IconCopy />
-                </Button>
-                <Button variant="secondary" size="sm" onClick={onRegenerate}>
-                  <IconRefresh />
-                  Regenerate
-                </Button>
+        {/* Stream key. Real events have none: no video service is connected to send a stream to. */}
+        {event.streamKey ? (
+          <div className="rounded-lg border border-border p-4">
+            <p className="text-xs font-semibold text-fg-subtle">
+              Encoder settings
+            </p>
+            <div className="mt-3 space-y-2.5">
+              <KeyRow label="Ingest URL" value={event.ingestUrl} />
+              <div>
+                <p className="mb-1 text-2xs text-fg-subtle">
+                  Stream key
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate rounded border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-fg">
+                    {revealed ? event.streamKey : "•".repeat(event.streamKey.length)}
+                  </code>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={revealed ? "Hide stream key" : "Reveal stream key"}
+                    onClick={onToggleReveal}
+                  >
+                    {revealed ? <IconEyeOff /> : <IconEye />}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Copy stream key"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(event.streamKey).catch(() => {});
+                      toast({ title: "Stream key copied" });
+                    }}
+                  >
+                    <IconCopy />
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={onRegenerate}>
+                    <IconRefresh />
+                    Regenerate
+                  </Button>
+                </div>
               </div>
             </div>
+            <p className="mt-3 text-2xs leading-relaxed text-fg-subtle">
+              A sample address. Nothing can be broadcast to it.
+            </p>
           </div>
-          <p className="mt-3 text-2xs leading-relaxed text-fg-subtle">
-            Illustrative only. There is no ingest endpoint behind this URL — real
-            RTMP/WebRTC ingest is explicitly out of scope.
+        ) : (
+          <p className="rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg-muted">
+            Live video isn&rsquo;t connected to Nexus yet. The event&rsquo;s page, chat and polls
+            work, so you can use it for a text event or to announce a date.
           </p>
-        </div>
+        )}
 
         <p className="text-sm leading-relaxed text-fg-muted">{event.description}</p>
       </CardBody>

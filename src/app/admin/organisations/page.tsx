@@ -1,6 +1,10 @@
 "use client";
 
-import { IconBuildingCommunity } from "@tabler/icons-react";
+import {
+  IconBuildingCommunity,
+  IconCircleX,
+  IconRosetteDiscountCheck,
+} from "@tabler/icons-react";
 import * as React from "react";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge } from "@/components/ui/badge";
@@ -40,15 +44,15 @@ export default function AdminOrganisationsPage() {
         description="Verification applications from businesses, studios, education providers, government bodies and charities."
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat
             label="Pending (Legacy)"
             value={String(counts.pending)}
             icon={<IconBuildingCommunity />}
           />
-          <Stat label="Verified" value={String(counts.verified)} />
-          <Stat label="Rejected" value={String(counts.rejected)} />
+          <Stat icon={<IconRosetteDiscountCheck />} label="Verified" value={String(counts.verified)} />
+          <Stat icon={<IconCircleX />} label="Rejected" value={String(counts.rejected)} />
         </div>
 
         <Tabs

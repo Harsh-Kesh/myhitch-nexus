@@ -3,9 +3,8 @@
 // signed direct-to-storage URL, unlike the video master file.
 import { NextResponse, type NextRequest } from "next/server";
 import { uploadCustomThumbnail } from "@/lib/server/videoPublishing";
+import { pictureProblem } from "@/lib/server/pictures";
 import { getRequestAccount } from "@/lib/server/rbac";
-
-const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
   const account = await getRequestAccount(request);
@@ -28,12 +27,8 @@ export async function POST(request: NextRequest) {
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "file is required." }, { status: 400 });
   }
-  if (!file.type.startsWith("image/")) {
-    return NextResponse.json({ error: "Thumbnail must be an image." }, { status: 400 });
-  }
-  if (file.size > MAX_THUMBNAIL_BYTES) {
-    return NextResponse.json({ error: "Thumbnail must be under 5MB." }, { status: 400 });
-  }
+  const problem = pictureProblem(file);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());

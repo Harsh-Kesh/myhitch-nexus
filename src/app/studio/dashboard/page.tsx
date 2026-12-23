@@ -2,29 +2,38 @@
 
 import {
   IconBroadcast,
+  IconChartBar,
   IconClockHour4,
   IconCoin,
-  IconEye,
-  IconMessage,
+  IconExternalLink,
+  IconPencil,
   IconUpload,
-  IconUsers,
+  IconVideo,
 } from "@tabler/icons-react";
 import Link from "next/link";
+import * as React from "react";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
+  CellMain,
+  DashboardPage,
+  DataTable,
+  ActionLink,
+  MainRow,
+  MiniStat,
+  Notice,
+  Panel,
+  RowActions,
+  Select,
+  SideList,
+  StatCard,
+  StatPair,
+  StatRow,
+  Tiles,
+  TitleBar,
+} from "@/components/dashboard/dashboard";
+import { RefreshButton, ViewsCard, ViewsChart, percentChange, viewTrend } from "@/components/dashboard/views";
 import { Badge, LiveBadge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, Stat } from "@/components/ui/card";
-import { EmptyState, RailSkeleton } from "@/components/ui/empty-state";
-import { chartAxis, chartTooltip } from "@/components/charts/chart-theme";
+import { artworkStyle } from "@/lib/artwork";
 import {
   useChannelLiveEvents,
   useChannelVideos,
@@ -33,334 +42,297 @@ import {
   useModerationComments,
   useOwnedChannelId,
 } from "@/lib/mock-api/hooks";
-import { artworkStyle } from "@/lib/artwork";
+import type { AnalyticsRange } from "@/lib/mock-api/types";
 import {
   compactNumber,
   formatCurrency,
-  formatDate,
   formatDateTime,
+  formatDuration,
+  formatPercent,
   formatWatchHours,
   relativeTime,
 } from "@/lib/utils";
+
+const against = (delta: number | null | undefined) => {
+  if (delta === undefined) return undefined;
+  if (delta === null) return "New in this period";
+  const change = percentChange(delta);
+  return change === undefined ? "Same as the 28 days before" : `${change > 0 ? "+" : ""}${change}% on the 28 days before`;
+};
 
 export default function StudioDashboardPage() {
   const { data: user } = useCurrentUser();
   const { channelId: ownedChannelId } = useOwnedChannelId();
   const channelId = ownedChannelId ?? "";
 
-  const { data: analytics, isLoading } = useCreatorAnalytics(channelId, "28d");
-  const { data: videos = [] } = useChannelVideos(channelId, true);
+  const [videoId, setVideoId] = React.useState("");
+  const [range, setRange] = React.useState<AnalyticsRange>("28d");
+  const video = videoId || null;
+  const { data: month, isError: viewsUnavailable } = useCreatorAnalytics(channelId, "28d", video);
+  const { data: year } = useCreatorAnalytics(channelId, "365d", video);
+  const { data: chart } = useCreatorAnalytics(channelId, range, video);
+  // The ranked list always compares every video, whichever one the filter shows.
+  const { data: channelMonth } = useCreatorAnalytics(channelId, "28d");
+  const { data: videos = [], isLoading: videosLoading } = useChannelVideos(channelId, true);
   const { data: comments = [] } = useModerationComments(channelId);
-  const { data: liveEvents = [] } = useChannelLiveEvents(channelId);
+  const { data: liveEvents = [], isLoading: liveLoading } = useChannelLiveEvents(channelId);
 
-  const drafts = videos.filter((video) => video.status === "draft");
-  const pending = videos.filter((video) => video.status === "pending");
+  const published = videos.filter((item) => item.status === "published");
+  const drafts = videos.filter((item) => item.status === "draft");
+  const pending = videos.filter((item) => item.status === "pending");
   const held = comments.filter((comment) => comment.status === "held");
   const liveNow = liveEvents.find((event) => event.status === "live");
 
   return (
     <>
-      <PageHeader
-        title={`Welcome back, ${user?.name?.split(" ")[0] ?? "creator"}`}
-        description="Last 28 days across your channel."
-        actions={
-          <>
-            <Button variant="secondary" href="/studio/live">
-              <IconBroadcast />
-              Go live
-            </Button>
-            <Button variant="primary" href="/studio/upload">
-              <IconUpload />
-              Upload
-            </Button>
-          </>
-        }
-      />
+      {liveNow ? (
+        <Notice tone="plain" icon={<LiveBadge size="sm" />}>
+          <Link href={`/live/${liveNow.id}`} className="hover:underline">
+            {liveNow.title}, {compactNumber(liveNow.viewerCount)} watching
+          </Link>
+        </Notice>
+      ) : null}
+      <DashboardPage>
+        <TitleBar
+          title={`Welcome back, ${user?.name?.split(" ")[0] ?? "creator"}`}
+          subtitle="Last 28 days across your channel."
+        >
+          <Select
+            aria-label="Show figures for"
+            value={videoId}
+            onChange={(event) => setVideoId(event.target.value)}
+          >
+            <option value="">All videos</option>
+            {published.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </Select>
+          <RefreshButton />
+          <Button variant="secondary" href="/studio/live">
+            <IconBroadcast />
+            Go live
+          </Button>
+          <Button variant="primary" href="/studio/upload">
+            <IconUpload />
+            Upload
+          </Button>
+        </TitleBar>
 
-      <PageBody className="space-y-6">
-        {/* Attention strip */}
-        {(pending.length > 0 || held.length > 0 || drafts.length > 0 || liveNow) && (
-          <div className="flex flex-wrap gap-2">
-            {liveNow ? (
-              <Link href={`/live/${liveNow.id}`}>
-                <Card interactive className="flex items-center gap-2.5 px-3.5 py-2.5">
-                  <LiveBadge size="sm" />
-                  <span className="text-sm text-fg">
-                    {liveNow.title} · {compactNumber(liveNow.viewerCount)} watching
-                  </span>
-                </Card>
-              </Link>
-            ) : null}
-            {pending.length > 0 ? (
-              <Link href="/studio/content">
-                <Card interactive className="flex items-center gap-2.5 px-3.5 py-2.5">
-                  <StatusBadge status="pending" size="sm" />
-                  <span className="text-sm text-fg">
-                    {pending.length} awaiting review
-                  </span>
-                </Card>
-              </Link>
-            ) : null}
-            {held.length > 0 ? (
-              <Link href="/studio/comments">
-                <Card interactive className="flex items-center gap-2.5 px-3.5 py-2.5">
-                  <Badge tone="warning" size="sm">
-                    <IconMessage />
-                    {held.length} held
-                  </Badge>
-                  <span className="text-sm text-fg">comments need a decision</span>
-                </Card>
-              </Link>
-            ) : null}
-            {drafts.length > 0 ? (
-              <Link href="/studio/content">
-                <Card interactive className="flex items-center gap-2.5 px-3.5 py-2.5">
-                  <StatusBadge status="draft" size="sm" />
-                  <span className="text-sm text-fg">{drafts.length} unfinished</span>
-                </Card>
-              </Link>
-            ) : null}
-          </div>
-        )}
-
-        {/* Stats */}
-        {isLoading || !analytics ? (
-          <RailSkeleton count={4} />
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat
-              label="Views"
-              value={compactNumber(analytics.totals.views)}
-              delta={analytics.deltas.views}
-              icon={<IconEye />}
-            />
-            <Stat
-              label="Watch time"
-              value={formatWatchHours(analytics.totals.watchTimeSeconds)}
-              delta={analytics.deltas.watchTime}
+        <StatRow>
+          <StatCard
+            tone="deep"
+            icon={<IconCoin />}
+            value={
+              month
+                ? formatCurrency(month.totals.revenue.amount, month.totals.revenue.currency, { compact: true })
+                : "…"
+            }
+            label="Estimated revenue"
+            note={month?.deltas.revenue === null ? "New in the last 28 days" : "In the last 28 days"}
+            change={percentChange(month?.deltas.revenue)}
+            changeTitle="Compared with the 28 days before"
+            menu={[
+              { label: "Open revenue", icon: <IconCoin />, href: "/studio/revenue" },
+              { label: "Full analytics", icon: <IconChartBar />, href: "/studio/analytics" },
+            ]}
+          />
+          <ViewsCard month={month} year={year} unavailable={viewsUnavailable} />
+          <StatPair>
+            <MiniStat
+              tone="solid"
               icon={<IconClockHour4 />}
+              value={month ? formatWatchHours(month.totals.watchTimeSeconds) : "…"}
+              label="Watch time, last 28 days"
             />
-            <Stat
-              label="Unique viewers"
-              value={compactNumber(analytics.totals.uniqueViewers)}
-              delta={analytics.deltas.uniqueViewers}
-              icon={<IconUsers />}
+            <MiniStat
+              tone="plain"
+              icon={<IconVideo />}
+              value={videosLoading ? "…" : String(videos.length)}
+              label={`${videos.length === 1 ? "Video" : "Videos"}, ${published.length} published`}
             />
-            <Stat
-              label="Estimated revenue"
-              value={formatCurrency(analytics.totals.revenue.amount, "AUD", {
-                compact: true,
-              })}
-              delta={analytics.deltas.revenue}
-              icon={<IconCoin />}
-            />
-          </div>
-        )}
+          </StatPair>
+        </StatRow>
 
-        <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-          {/* Views chart */}
-          <Card>
-            <CardHeader
-              title="Views and watch time"
-              description="Daily, last 28 days"
-              action={
-                <Button variant="ghost" size="sm" href="/studio/analytics">
-                  Full analytics
-                </Button>
-              }
-            />
-            <CardBody>
-              {analytics ? (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={analytics.timeSeries}>
-                      <defs>
-                        <linearGradient id="viewsFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop
-                            offset="0%"
-                            stopColor="rgb(var(--nx-chart-1))"
-                            stopOpacity={0.35}
-                          />
-                          <stop
-                            offset="100%"
-                            stopColor="rgb(var(--nx-chart-1))"
-                            stopOpacity={0}
-                          />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="rgb(var(--nx-border))"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="date"
-                        {...chartAxis}
-                        tickFormatter={(value: string) => formatDate(value, "short")}
-                        minTickGap={28}
-                      />
-                      <YAxis {...chartAxis} tickFormatter={compactNumber} width={44} />
-                      <Tooltip
-                        {...chartTooltip}
-                        labelFormatter={(value) => formatDate(String(value), "long")}
-                        formatter={(value: number) => [compactNumber(value), "Views"]}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="views"
-                        stroke="rgb(var(--nx-chart-1))"
-                        strokeWidth={2}
-                        fill="url(#viewsFill)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : null}
-            </CardBody>
-          </Card>
+        <MainRow>
+          <ViewsChart data={chart} range={range} onRangeChange={setRange} />
+          <SideList
+            title="Top performing"
+            menu={[
+              { label: "All content", icon: <IconVideo />, href: "/studio/content" },
+              { label: "Upload", icon: <IconUpload />, href: "/studio/upload" },
+            ]}
+            highlight={
+              channelMonth
+                ? {
+                    title: "Last 28 days",
+                    note: against(channelMonth.deltas.views) ?? "Views across every video",
+                    value: compactNumber(channelMonth.totals.views),
+                    trend: viewTrend(channelMonth.timeSeries),
+                  }
+                : undefined
+            }
+            rows={(channelMonth?.topVideos ?? []).slice(0, 5).map((row) => ({
+              id: row.videoId,
+              title: row.title,
+              note: `${row.watchHours.toLocaleString("en-AU", { maximumFractionDigits: 1 })}h watched`,
+              value: compactNumber(row.views),
+              percent: Math.round(row.completionRate),
+              percentTitle: "How much of it people watch on average",
+              href: `/video/${row.videoId}`,
+            }))}
+            emptyText={channelMonth ? "Nothing watched in the last 28 days yet." : "Loading…"}
+            viewAllHref="/studio/analytics"
+            viewAllLabel="Full analytics"
+          />
+        </MainRow>
 
-          {/* Top videos */}
-          <Card>
-            <CardHeader title="Top performing" description="By views, last 28 days" />
-            <CardBody className="p-0">
-              {analytics?.topVideos.length ? (
-                <ul className="divide-y divide-border">
-                  {analytics.topVideos.map((row, index) => (
-                    <li key={row.videoId}>
-                      <Link
-                        href={`/video/${row.videoId}`}
-                        className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-2"
-                      >
-                        <span className="w-4 shrink-0 text-center text-xs text-fg-subtle nx-tnum">
-                          {index + 1}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm text-fg">
-                            {row.title}
-                          </span>
-                          <span className="mt-0.5 block text-2xs text-fg-subtle nx-tnum">
-                            {compactNumber(row.views)} views ·{" "}
-                            {row.completionRate}% completion
-                          </span>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="p-5">
-                  <EmptyState compact title="No published videos yet" />
-                </div>
-              )}
-            </CardBody>
-          </Card>
-        </div>
+        <Panel title="Your channel at a glance" note="How people watch, and what is waiting for you" line={false}>
+          <Tiles
+            items={[
+              {
+                label: "Unique viewers",
+                value: month ? compactNumber(month.totals.uniqueViewers) : "…",
+                note: against(month?.deltas.uniqueViewers),
+              },
+              {
+                label: "Watch time",
+                value: month ? formatWatchHours(month.totals.watchTimeSeconds) : "…",
+                note: against(month?.deltas.watchTime),
+              },
+              {
+                label: "Completion rate",
+                value: month ? formatPercent(month.totals.completionRate, 0) : "…",
+                note: month ? `${formatDuration(month.totals.averageViewDuration)} on average` : undefined,
+              },
+              {
+                label: "Awaiting review",
+                value: String(pending.length),
+                note: "Videos being checked",
+                href: "/studio/content",
+              },
+              {
+                label: "Held comments",
+                value: String(held.length),
+                note: held.length > 0 ? "Need a decision" : "Nothing to decide",
+                href: "/studio/comments",
+              },
+              {
+                label: "Drafts",
+                value: String(drafts.length),
+                note: "Unfinished",
+                href: "/studio/content",
+              },
+            ]}
+          />
+        </Panel>
 
-        <div className="grid gap-5 lg:grid-cols-2">
-          {/* Recent uploads */}
-          <Card>
-            <CardHeader
-              title="Recent uploads"
-              action={
-                <Button variant="ghost" size="sm" href="/studio/content">
-                  All content
-                </Button>
-              }
-            />
-            <CardBody className="p-0">
-              {videos.length ? (
-                <ul className="divide-y divide-border">
-                  {videos.slice(0, 6).map((video) => (
-                    <li
-                      key={video.id}
-                      className="flex items-center gap-3 px-5 py-3"
+        <Panel
+          title="Recent uploads"
+          note="Your most recent videos"
+          flush
+          tools={
+            <div className="mhd-panel-tools">
+              <Button variant="secondary" href="/studio/content">
+                All content
+              </Button>
+              <Link href="/studio/upload" className="mhd-btn mhd-btn-ink">
+                <IconUpload />
+                New video
+              </Link>
+            </div>
+          }
+        >
+          <DataTable
+            rows={videos.slice(0, 6)}
+            rowKey={(row) => row.id}
+            emptyText={videosLoading ? "Loading…" : "Nothing uploaded yet. Upload a video to get started."}
+            columns={[
+              {
+                key: "title",
+                label: "Video",
+                render: (row) => (
+                  <CellMain
+                    title={row.title}
+                    note={formatDuration(row.durationSeconds)}
+                    art={artworkStyle(row)}
+                    href={row.status === "published" ? `/video/${row.id}` : undefined}
+                  />
+                ),
+              },
+              {
+                key: "published",
+                label: "Published",
+                render: (row) => (row.publishedAt ? relativeTime(row.publishedAt) : "Not published"),
+              },
+              { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+              { key: "views", label: "Views", number: true, render: (row) => <b>{compactNumber(row.views)}</b> },
+              { key: "comments", label: "Comments", number: true, render: (row) => compactNumber(row.commentCount) },
+              {
+                key: "actions",
+                label: "Actions",
+                render: (row) => (
+                  <RowActions>
+                    <ActionLink label={`Manage ${row.title}`} icon={<IconPencil />} href="/studio/content" />
+                    {row.status === "published" ? (
+                      <ActionLink label={`Watch ${row.title}`} icon={<IconExternalLink />} href={`/video/${row.id}`} />
+                    ) : null}
+                  </RowActions>
+                ),
+              },
+            ]}
+          />
+        </Panel>
+
+        <Panel
+          title="Live schedule"
+          note="Streams on your channel"
+          flush
+          tools={
+            <Button variant="secondary" href="/studio/live">
+              Manage
+            </Button>
+          }
+        >
+          <DataTable
+            rows={liveEvents.slice(0, 5)}
+            rowKey={(event) => event.id}
+            emptyText={liveLoading ? "Loading…" : "No streams scheduled. Schedule one from Live."}
+            columns={[
+              { key: "title", label: "Stream", render: (event) => <CellMain title={event.title} /> },
+              { key: "start", label: "Starts", render: (event) => formatDateTime(event.scheduledStart) },
+              {
+                key: "status",
+                label: "Status",
+                render: (event) =>
+                  event.status === "live" ? (
+                    <LiveBadge />
+                  ) : (
+                    <Badge
+                      tone={
+                        event.status === "upcoming"
+                          ? "scheduled"
+                          : event.status === "cancelled"
+                            ? "rejected"
+                            : "archived"
+                      }
+                      className="capitalize"
                     >
-                      <span
-                        aria-hidden
-                        className="h-9 w-16 shrink-0 rounded"
-                        style={artworkStyle(video)}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-fg">
-                          {video.title}
-                        </span>
-                        <span className="mt-0.5 block text-2xs text-fg-subtle">
-                          {video.publishedAt
-                            ? relativeTime(video.publishedAt)
-                            : "Not published"}
-                        </span>
-                      </span>
-                      <StatusBadge status={video.status} size="sm" />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="p-5">
-                  <EmptyState
-                    compact
-                    title="Nothing uploaded yet"
-                    action={{ label: "Upload a video", href: "/studio/upload" }}
-                  />
-                </div>
-              )}
-            </CardBody>
-          </Card>
-
-          {/* Live schedule */}
-          <Card>
-            <CardHeader
-              title="Live schedule"
-              action={
-                <Button variant="ghost" size="sm" href="/studio/live">
-                  Manage
-                </Button>
-              }
-            />
-            <CardBody className="p-0">
-              {liveEvents.length ? (
-                <ul className="divide-y divide-border">
-                  {liveEvents.slice(0, 5).map((event) => (
-                    <li key={event.id} className="flex items-center gap-3 px-5 py-3">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-fg">
-                          {event.title}
-                        </span>
-                        <span className="mt-0.5 block text-2xs text-fg-subtle nx-tnum">
-                          {formatDateTime(event.scheduledStart)}
-                        </span>
-                      </span>
-                      {event.status === "live" ? (
-                        <LiveBadge size="sm" />
-                      ) : (
-                        <Badge
-                          tone={
-                            event.status === "upcoming"
-                              ? "scheduled"
-                              : event.status === "cancelled"
-                                ? "rejected"
-                                : "archived"
-                          }
-                          size="sm"
-                        >
-                          {event.status}
-                        </Badge>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="p-5">
-                  <EmptyState
-                    compact
-                    title="No streams scheduled"
-                    action={{ label: "Schedule a stream", href: "/studio/live" }}
-                  />
-                </div>
-              )}
-            </CardBody>
-          </Card>
-        </div>
-      </PageBody>
+                      {event.status}
+                    </Badge>
+                  ),
+              },
+              {
+                key: "peak",
+                label: "Most watching",
+                number: true,
+                render: (event) => (event.peakViewers > 0 ? compactNumber(event.peakViewers) : "—"),
+              },
+            ]}
+          />
+        </Panel>
+      </DashboardPage>
     </>
   );
 }

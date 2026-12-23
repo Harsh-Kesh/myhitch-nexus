@@ -126,12 +126,14 @@ export default function UploadPage() {
   const uploadThumbnailFile = useUploadThumbnailFile();
 
   const {
-    activeUpload,
+    activeUpload: anyUpload,
     startUpload: startBgUpload,
     setStep: setBgStep,
     setFurthestStep: setBgFurthestStep,
     clearUpload,
   } = useUploadContext();
+  // A file is stored under the channel it was sent to, so it can't be published to another.
+  const activeUpload = anyUpload?.channelId && anyUpload.channelId !== channelId ? null : anyUpload;
 
   const [mode, setMode] = React.useState<"single" | "bulk">("single");
   const [step, setStep] = React.useState(0);
@@ -167,14 +169,23 @@ export default function UploadPage() {
     }
 
     const bytes = Math.round((activeUpload.progress / 100) * activeUpload.fileSize);
+    if (activeUpload.channelId) setMasterAssetPath(activeUpload.path ?? null);
     setSession((current) => {
-      if (current && current.phase === "complete") return current;
+      if (current && current.id === activeUpload.id && current.phase === "complete") return current;
       return {
         id: activeUpload.id,
         fileName: activeUpload.fileName,
         fileSizeBytes: activeUpload.fileSize,
         uploadedBytes: bytes,
-        phase: activeUpload.phase === "ready" ? "complete" : activeUpload.phase === "processing" ? "processing" : "uploading",
+        phase:
+          activeUpload.phase === "ready"
+            ? "complete"
+            : activeUpload.phase === "error"
+              ? "failed"
+              : activeUpload.phase === "processing"
+                ? "processing"
+                : "uploading",
+        error: activeUpload.error,
         chunkIndex: activeUpload.phase === "ready" ? 1 : 0,
         totalChunks: 1,
         createdAt: activeUpload.startedAt,
@@ -207,50 +218,32 @@ export default function UploadPage() {
     return () => window.clearInterval(timer);
   }, [isRealChannel, session?.phase, session?.id]);
 
-  /** Real accounts: a genuine PUT to a signed Supabase Storage URL, with real
-   * `XMLHttpRequest` upload-progress events driving the exact same progress UI the mock
-   * path already used — see uploadMasterFile()'s header for why XHR, not fetch. */
-  const startRealUpload = async (file: File) => {
-    setMasterAssetPath(null);
-    setSession({
-      id: "real",
-      fileName: file.name,
-      fileSizeBytes: file.size,
-      uploadedBytes: 0,
-      phase: "uploading",
-      chunkIndex: 0,
-      totalChunks: 1,
-      createdAt: new Date().toISOString(),
-    });
-    try {
-      const { path, signedUrl } = await createStudioUpload.mutateAsync({
-        channelId,
-        fileName: file.name,
-        fileSizeBytes: file.size,
-        kind,
-      });
-      await api.uploadMasterFile(signedUrl, file, (loaded, total) => {
-        setSession((current) => (current ? { ...current, uploadedBytes: loaded, fileSizeBytes: total } : current));
-      });
-      setMasterAssetPath(path);
-      setSession((current) =>
-        current ? { ...current, phase: "complete", uploadedBytes: current.fileSizeBytes, chunkIndex: 1 } : current,
-      );
-    } catch (error) {
-      setSession((current) =>
-        current
-          ? { ...current, phase: "failed", error: error instanceof Error ? error.message : "Upload failed." }
-          : current,
-      );
-    }
-  };
-
+  /** Real accounts: a genuine PUT to a signed Supabase Storage URL. The upload provider runs
+   * it, so it carries on when this page is left, and its progress comes back through
+   * `activeUpload` — see uploadMasterFile()'s header for why XHR, not fetch. */
   const startUpload = (picked: { name: string; size: number; file?: File }) => {
-    startBgUpload({ name: picked.name, size: picked.size, kind });
+    const file = picked.file;
     if (isRealChannel) {
-      if (picked.file) void startRealUpload(picked.file);
+      if (!file) return;
+      startBgUpload({
+        name: picked.name,
+        size: picked.size,
+        kind,
+        channelId,
+        send: async (onProgress, signal) => {
+          const { path, signedUrl } = await createStudioUpload.mutateAsync({
+            channelId,
+            fileName: file.name,
+            fileSizeBytes: file.size,
+            kind,
+          });
+          await api.uploadMasterFile(signedUrl, file, onProgress, signal);
+          return path;
+        },
+      });
       return;
     }
+    startBgUpload({ name: picked.name, size: picked.size, kind });
     // The session carries the file name and size, so nothing else needs to
     // hold the File object — and it never leaves the page.
     void api.createUploadSession(picked.name, picked.size).then(setSession);
@@ -273,9 +266,9 @@ export default function UploadPage() {
   const [tagDraft, setTagDraft] = React.useState("");
   const [participants, setParticipants] = React.useState("");
   const [productionCompany, setProductionCompany] = React.useState("");
-  const [releaseDate, setReleaseDate] = React.useState("2026-08-12");
+  const [releaseDate, setReleaseDate] = React.useState(() => new Date().toLocaleDateString("en-CA"));
   const [language, setLanguage] = React.useState("English");
-  const [country, setCountry] = React.useState("GB");
+  const [country, setCountry] = React.useState("AU");
 
   /* -------------------------- Step 3: thumbnails --------------------------- */
   const { data: suggestions = [] } = useThumbnailSuggestions(
@@ -387,8 +380,7 @@ export default function UploadPage() {
   const submit = async () => {
     const draft: VideoDraft = {
       // Real channels: the real master asset's storage path, set once the real upload
-      // finishes (see startRealUpload) — not session?.id, which is just the fixed
-      // string "real" for a real session and carries no useful information itself.
+      // finishes (see startUpload) — not session?.id, which only names it on this device.
       uploadSessionId: isRealChannel ? (masterAssetPath ?? "") : (session?.id ?? ""),
       kind,
       title: title.trim(),
@@ -478,7 +470,7 @@ export default function UploadPage() {
         title="Upload"
         description={
           isRealChannel
-            ? "Six steps from master file to published title. Upload, metadata, suggested thumbnails, rights and publishing are real — captions and transcoding are still simulated, so playback will show as “processing” until that's wired up."
+            ? "Six steps from your file to a published title."
             : "Six steps from master file to published title. Everything is mocked — no file leaves your browser and nothing is transcoded."
         }
         actions={
@@ -510,7 +502,7 @@ export default function UploadPage() {
           <BulkImportPanel channelId={channelId} isRealChannel={isRealChannel} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-            <aside className="lg:sticky lg:top-6 lg:self-start">
+            <aside className="lg:sticky lg:top-[6.25rem] lg:self-start">
               <Stepper
                 steps={STEPS}
                 current={step}
@@ -541,6 +533,7 @@ export default function UploadPage() {
                         onPause={async () => setSession(await api.pauseUpload(session.id))}
                         onResume={async () => setSession(await api.resumeUpload(session.id))}
                         onCancel={() => {
+                          clearUpload();
                           setSession(null);
                           setMasterAssetPath(null);
                         }}
@@ -588,7 +581,7 @@ export default function UploadPage() {
                         </p>
                         <p className="mt-1 text-sm text-fg-muted">
                           {isRealChannel
-                            ? `Uploaded for real, up to ${Math.round(MAX_MASTER_UPLOAD_BYTES / (1024 * 1024))}MB for this preview build.`
+                            ? `${kind === "audio" ? "MP3, WAV or M4A" : "MP4 or MOV"}, up to ${Math.round(MAX_MASTER_UPLOAD_BYTES / (1024 * 1024))} MB. ${kind === "audio" ? "MP3" : "MP4"} plays on every device.`
                             : kind === "audio"
                               ? "MP3, WAV or M4A. Resumable — if the connection drops it picks up from the last completed chunk."
                               : "ProRes, DNxHD, MP4 or MOV. Resumable — if the connection drops it picks up from the last completed chunk."}
@@ -637,7 +630,15 @@ export default function UploadPage() {
                                 startUpload({ name: picked.name, size: picked.size, file: picked });
                               };
                               el.onerror = () => {
-                                // Fallback if browser can't parse duration, allow it through for server validation
+                                // Its length is checked again when it's published. Visitors watch the file as
+                                // it was sent, so what this browser can't open, some of theirs can't either.
+                                if (isRealChannel) {
+                                  toast({
+                                    title: "Some people won't be able to play this file",
+                                    description: kind === "audio" ? "An MP3 plays everywhere." : "An MP4 (H.264) plays everywhere.",
+                                    tone: "warning",
+                                  });
+                                }
                                 startUpload({ name: picked.name, size: picked.size, file: picked });
                               };
                               el.src = url;
@@ -890,7 +891,7 @@ export default function UploadPage() {
                             Suggested frames
                           </p>
                           <p className="mt-1 text-xs text-fg-muted">
-                            Real frames extracted from your upload — pick one, or upload your own below.
+                            Frames from your upload. Pick one, or upload your own below.
                           </p>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             {realSuggestions.map((suggestion) => (
@@ -1010,7 +1011,11 @@ export default function UploadPage() {
                         checked={autoTranscribe}
                         onCheckedChange={setAutoTranscribe}
                         label={kind === "audio" ? "Auto-transcribe this episode" : "Auto-transcribe this video"}
-                        description="Generates a caption track in the source language. Mocked — no speech recognition runs."
+                        description={
+                          isRealChannel
+                            ? "Automatic captions aren't available yet. Leave this on and we'll make them when they are."
+                            : "Generates a caption track in the source language. Mocked — no speech recognition runs."
+                        }
                       />
                       {kind === "audio" ? null : (
                         <Switch
@@ -1107,7 +1112,7 @@ export default function UploadPage() {
                         ) : (
                           <p className="mt-3 rounded border border-dashed border-border px-3 py-4 text-center text-sm text-fg-subtle">
                             No subtitle tracks yet.
-                            {autoTranscribe
+                            {autoTranscribe && !isRealChannel
                               ? " Auto-transcription will add one after processing."
                               : ""}
                           </p>
@@ -1581,7 +1586,7 @@ function UploadProgress({
           ) : null}
           {session.phase !== "complete" ? (
             <Button variant="ghost" size="sm" onClick={onCancel}>
-              Cancel
+              {session.phase === "failed" && !resumable ? "Choose a file again" : "Cancel"}
             </Button>
           ) : null}
         </div>
@@ -1605,7 +1610,7 @@ function UploadProgress({
               : session.phase === "failed"
                 ? "Upload interrupted"
                 : session.phase === "processing"
-                  ? "Processing — generating renditions and thumbnails"
+                  ? "Finishing up"
                   : "Upload complete"
         }
         valueLabel={`${percent.toFixed(0)}%`}
@@ -1621,8 +1626,7 @@ function UploadProgress({
       {session.phase === "complete" ? (
         <p className="flex items-start gap-2 rounded border border-success/30 bg-success/10 p-3 text-xs leading-relaxed text-fg-muted">
           <IconCheck className="mt-0.5 size-4 shrink-0 text-success" />
-          Transfer finished. Renditions and thumbnail suggestions are ready —
-          continue to metadata.
+          Transfer finished. Continue to the details.
         </p>
       ) : null}
     </div>

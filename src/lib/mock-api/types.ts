@@ -262,6 +262,9 @@ export interface Video {
   seriesTitle?: string;
   seasonNumber?: number;
   episodeNumber?: number;
+  nextEpisode?: { id: string; title: string } | null;
+  /** The channel's own file is stored here, so it plays from a link made for each viewer. */
+  uploaded?: boolean;
   trailerAvailable: boolean;
   /** Local sample clip served from /public/media. Never a remote stream. */
   sampleSrc: string;
@@ -340,6 +343,8 @@ export interface ViewerPlaylist {
 }
 
 export interface Comment {
+  /** Set on the answer to a reply that is waiting for the channel: why. */
+  heldReply?: string;
   id: string;
   videoId: string;
   authorName: string;
@@ -383,6 +388,7 @@ export interface LiveEvent {
   streamKey: string;
   ingestUrl: string;
   chatEnabled: boolean;
+  slowMode?: boolean;
   replayVideoId: string | null;
   replayPublished: boolean;
   categoryIds: string[];
@@ -806,6 +812,8 @@ export interface CreatorAnalytics {
   adPerformance: {
     impressions: number;
     fillRate: number;
+    /** Share of adverts watched to the end. Only real channels have it. */
+    completionRate?: number;
     ecpm: number;
     revenue: number;
   };

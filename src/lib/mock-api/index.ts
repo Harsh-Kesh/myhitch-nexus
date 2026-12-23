@@ -14,6 +14,7 @@ import { pickGradient, sleep } from "@/lib/utils";
 import { buildAdminTrend, buildCampaignSeries, buildCreatorAnalytics, buildRevenueSummary } from "./data/analytics";
 import { NOW, daysAhead } from "./data/videos";
 import { nextId, persistActiveProfile, persistLogin, readPersistedActiveProfile, recordAudit, store } from "./store";
+import { EARLY_HOME, EARLY_ME, earlyFetch } from "../early-data";
 import type {
   AccessModel,
   AdminCase,
@@ -70,11 +71,15 @@ import type {
   WatchProgress,
 } from "./types";
 
-/** Simulated network latency. Kept short so the UI stays pleasant to click. */
-const LATENCY = { fast: 90, normal: 220, slow: 480 } as const;
+let userLookup: Promise<User | null> | null = null;
 
-async function latency(kind: keyof typeof LATENCY = "normal") {
-  await sleep(LATENCY[kind]);
+/** Waits until we know who is signed in, for anything that answers differently for a real
+ * account than for the built-in samples. Without it, a call made while the page was still
+ * finding out could show the sample person's data to a real one. Costs nothing afterwards. */
+async function whoIsHere(): Promise<void> {
+  // Everything on a page starts together; let the page's own question go first and share it.
+  await Promise.resolve();
+  await (userLookup ?? getCurrentUser()).catch(() => null);
 }
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -89,10 +94,11 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 // the query-by-query breakdown, including why "hero" is most-viewed rather than an
 // editorial pick (no curated-featured flag exists in the real schema).
 export async function getFeaturedContent(): Promise<FeaturedContent> {
-  const profileParam = looksLikeRealId(store.user.activeProfileId ?? "")
-    ? `?profileId=${encodeURIComponent(store.user.activeProfileId!)}`
-    : "";
-  const res = await fetch(`/api/home/${profileParam}`);
+  // The remembered choice first: on a fresh page the account isn't known yet, and without it
+  // "Continue watching" showed the whole household's titles, whichever profile was chosen. The
+  // server ignores a profile that isn't this account's.
+  const profileId = readPersistedActiveProfile() ?? store.user.activeProfileId ?? "";
+  const res = await earlyFetch(EARLY_HOME + (looksLikeRealId(profileId) ? `?profileId=${encodeURIComponent(profileId)}` : ""));
   if (!res.ok) {
     throw new Error(`GET /api/home failed with ${res.status}`);
   }
@@ -163,6 +169,23 @@ export async function searchVideos(filters: SearchFilters = {}): Promise<SearchR
   return { items: data.items, total: data.total, page, pageSize, facets: data.facets };
 }
 
+const videosUnderWay = new Map<string, Promise<Video | null>>();
+
+/** A video page's details and its "Related" list both start from the video itself, at the same
+ * moment: they share one request. Nothing is kept once it has answered. */
+function fetchRealVideo(id: string): Promise<Video | null> {
+  const underWay = videosUnderWay.get(id);
+  if (underWay) return underWay;
+  const lookup = (async () => {
+    const res = await earlyFetch(`/api/videos/${encodeURIComponent(id)}/`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`GET /api/videos/${id} failed with ${res.status}`);
+    return (await res.json()) as Video;
+  })().finally(() => videosUnderWay.delete(id));
+  videosUnderWay.set(id, lookup);
+  return lookup;
+}
+
 export async function getVideo(id: string): Promise<Video | null> {
   // Live 2026-09-14 for real ids only — see looksLikeRealId's comment above for why
   // this function is still two-branch. Real Postgres via GET /api/videos/{id}/,
@@ -172,14 +195,7 @@ export async function getVideo(id: string): Promise<Video | null> {
   // schema — the counters are a seeded snapshot from this same mock dataset, not yet
   // live-computed by a real analytics pipeline (SRS §6.9), and affiliateLinks is the
   // one still-unmodelled field (see docs/DEVELOPMENT-PLAN.md P1 entry for why).
-  if (looksLikeRealId(id)) {
-    const res = await fetch(`/api/videos/${encodeURIComponent(id)}/`);
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      throw new Error(`GET /api/videos/${id} failed with ${res.status}`);
-    }
-    return (await res.json()) as Video;
-  }
+  if (looksLikeRealId(id)) return fetchRealVideo(id);
 
   // A slug (not a UUID and not a mock "vid_" prefix) is ambiguous: the real catalogue
   // was seeded from this same mock dataset (scripts/index-catalogue.mjs), so most mock slugs also name a real, published,
@@ -191,13 +207,10 @@ export async function getVideo(id: string): Promise<Video | null> {
   // fall back to mock on a genuine miss (a purely mock-only slug, or a real video that
   // isn't published yet).
   if (!id.startsWith("vid_")) {
-    const realRes = await fetch(`/api/videos/${encodeURIComponent(id)}/`);
-    if (realRes.ok) {
-      return (await realRes.json()) as Video;
-    }
+    const real = await fetchRealVideo(id).catch(() => null);
+    if (real) return real;
   }
 
-  await latency("fast");
   const video = store.videos.find((item) => item.id === id || item.slug === id);
   return video ? clone(video) : null;
 }
@@ -206,11 +219,10 @@ export async function getRelatedVideos(id: string, limit = 12): Promise<Video[]>
   // 1. If this is a real video ID or slug, try querying the real catalogue
   if (!id.startsWith("vid_")) {
     try {
-      const videoRes = await fetch(`/api/videos/${encodeURIComponent(id)}/`);
-      if (videoRes.ok) {
-        const video = (await videoRes.json()) as Video;
+      const video = await fetchRealVideo(id);
+      if (video) {
         const searchRes = await fetch(
-          `/api/videos?limit=${limit + 1}${video.channelId ? `&channelId=${encodeURIComponent(video.channelId)}` : ""}`,
+          `/api/videos/?limit=${limit + 1}${video.channelId ? `&channelId=${encodeURIComponent(video.channelId)}` : ""}`,
         );
         if (searchRes.ok) {
           const data = (await searchRes.json()) as { items?: Video[] };
@@ -229,7 +241,6 @@ export async function getRelatedVideos(id: string, limit = 12): Promise<Video[]>
     }
   }
 
-  await latency("fast");
   const video = store.videos.find((item) => item.id === id || item.slug === id);
   if (!video) {
     // If video not in mock store, return published videos as fallback so the rail is never empty
@@ -353,7 +364,7 @@ export async function getChannel(id: string): Promise<Channel | null> {
   // placeholder-art mechanism they first looked like (see the migration comment in
   // supabase/migrations/20260914000007_channel_gradients.sql).
   if (looksLikeRealId(id)) {
-    const res = await fetch(`/api/channels/${encodeURIComponent(id)}/`);
+    const res = await earlyFetch(`/api/channels/${encodeURIComponent(id)}/`);
     if (res.status === 404) return null;
     if (!res.ok) {
       throw new Error(`GET /api/channels/${id} failed with ${res.status}`);
@@ -369,7 +380,6 @@ export async function getChannel(id: string): Promise<Channel | null> {
     }
   }
 
-  await latency("fast");
   const channel = store.channels.find((item) => item.id === id || item.handle === id);
   return channel ? clone(channel) : null;
 }
@@ -385,11 +395,7 @@ export async function getChannels(): Promise<Channel[]> {
 }
 
 // Live 2026-09-15 for real ids — PATCH /api/channels/{id}/, restricted server-side to the
-// six real profile fields (name/handle/tagline/about/contactEmail/languages/country).
-// avatarUrl/bannerUrl are deliberately never sent for a real channel — see the settings
-// page, which disables those two controls there instead of letting them silently no-op
-// (they're a browser-local blob: URL with nowhere real to persist to until P2's media
-// pipeline exists).
+// profile fields. avatarUrl/bannerUrl only take pictures uploaded by the channel itself.
 export async function updateChannel(
   id: string,
   patch: Partial<Channel>,
@@ -407,7 +413,6 @@ export async function updateChannel(
     return mapRealChannel(await res.json());
   }
 
-  await latency("fast");
   const channel = store.channels.find(
     (item) => item.id === id || item.handle === id,
   );
@@ -435,7 +440,6 @@ export async function getChannelVideos(
     return data.items;
   }
 
-  await latency("fast");
   return clone(
     store.videos
       .filter(
@@ -451,6 +455,7 @@ export async function getChannelVideos(
 // (Postgres) channels only — same looksLikeRealId split as getVideo()/getChannel()
 // above. A mock channel's follow state stays purely local exactly as before.
 export async function toggleFollow(channelId: string): Promise<boolean> {
+  await whoIsHere();
   if (looksLikeRealId(channelId)) {
     const res = await fetch(`/api/channels/${channelId}/follow/`, { method: "POST" });
     if (!res.ok) {
@@ -461,7 +466,6 @@ export async function toggleFollow(channelId: string): Promise<boolean> {
     return data.following;
   }
 
-  await latency("fast");
   // Guests have no per-viewer follow state in the mock layer (store.following is a
   // single shared seed, not per-session) — treat every guest toggle as a no-op "not
   // following" rather than silently mutating the signed-in demo user's seeded list.
@@ -476,6 +480,7 @@ export async function toggleFollow(channelId: string): Promise<boolean> {
 }
 
 export async function isFollowing(channelId: string): Promise<boolean> {
+  await whoIsHere();
   if (looksLikeRealId(channelId)) {
     const res = await fetch(`/api/channels/${channelId}/follow/`);
     if (!res.ok) return false;
@@ -505,21 +510,7 @@ export async function getEntitlement(
   // (purchases/subscriptions/rentals) is still P3 scope and doesn't exist yet, so a
   // real paid video correctly falls through to the paywall/preview state further down
   // rather than ever resolving "owned" — an honest gap, not a bug, until P3 lands.
-  await latency("fast");
-  const video = await getVideo(videoId);
   const country = store.requestCountry;
-
-  if (!video) {
-    return {
-      videoId,
-      userId,
-      granted: false,
-      reason: "none",
-      blockReason: "unavailable",
-      requestCountry: country,
-    };
-  }
-
   const base = { videoId, userId, requestCountry: country };
 
   // Real videos: every gate (owner/geo/age/free/ad-supported/payment) is now enforced
@@ -531,10 +522,11 @@ export async function getEntitlement(
   // simply spoof. Everything from here down the function is mock-store logic that stays
   // exactly as it was, but only for a mock video now.
   if (looksLikeRealId(videoId)) {
-    const profileParam = looksLikeRealId(store.user.activeProfileId ?? "")
-      ? `?profileId=${encodeURIComponent(store.user.activeProfileId!)}`
-      : "";
-    const res = await fetch(`/api/videos/${videoId}/entitlement/${profileParam}`);
+    // The remembered profile, not the store's: this can run before the account is known. The
+    // server only accepts a profile that belongs to the account asking.
+    const profileId = readPersistedActiveProfile() ?? store.user.activeProfileId ?? "";
+    const profileParam = looksLikeRealId(profileId) ? `?profileId=${encodeURIComponent(profileId)}` : "";
+    const res = await earlyFetch(`/api/videos/${videoId}/entitlement/${profileParam}`);
     if (res.ok) {
       const real = (await res.json()) as {
         granted: boolean;
@@ -560,6 +552,20 @@ export async function getEntitlement(
     // branch above uses, rather than falling into the mock logic below with real video
     // data (exactly the bug this branch exists to close).
     return { ...base, granted: false, reason: "none", blockReason: "unavailable" };
+  }
+
+  await whoIsHere();
+  const video = await getVideo(videoId);
+
+  if (!video) {
+    return {
+      videoId,
+      userId,
+      granted: false,
+      reason: "none",
+      blockReason: "unavailable",
+      requestCountry: country,
+    };
   }
 
   // Owner always plays their own content, including drafts.
@@ -720,8 +726,9 @@ function buildSubscriptionSnapshot(
  * real checkout route enforces. */
 
 export async function startCheckout(videoId: string, kind: "buy" | "rent" | "ppv"): Promise<void> {
+  await whoIsHere();
   if (store.loggedIn && looksLikeRealId(store.user.id)) {
-    const res = await fetch(`/api/videos/${videoId}/checkout`, {
+    const res = await fetch(`/api/videos/${videoId}/checkout/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind }),
@@ -738,7 +745,6 @@ export async function startCheckout(videoId: string, kind: "buy" | "rent" | "ppv
   }
   
   // Mock behavior
-  await latency("fast");
   // Just simulate success by not throwing
   return;
 }
@@ -747,6 +753,7 @@ export async function startSubscription(
   plan: "premium" | "family" | "business",
   interval: "month" | "year" = "month",
 ): Promise<Subscription> {
+  await whoIsHere();
   // store.loggedIn matters here, not just looksLikeRealId(store.user.id) alone — a
   // signed-out visitor's store never resets store.user back off its default seeded mock
   // identity (usr_viewer), so without this a guest could reach the mock branch below and
@@ -779,7 +786,6 @@ export async function startSubscription(
     }
   }
 
-  await latency("slow");
   const subscription = buildSubscriptionSnapshot(plan, interval, daysAhead(interval === "year" ? 365 : 30));
   store.subscriptions = [subscription, ...store.subscriptions];
   return subscription;
@@ -801,6 +807,7 @@ export async function getRequestCountry(): Promise<string> {
 // comes back from the video's own row server-side (watch_progress doesn't store one),
 // so the caller-supplied durationSeconds argument is only used on the mock branch.
 export async function getWatchProgress(videoId: string): Promise<WatchProgress | null> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const profileParam = looksLikeRealId(store.user.activeProfileId ?? "")
       ? `?profileId=${encodeURIComponent(store.user.activeProfileId!)}`
@@ -819,7 +826,9 @@ export async function saveWatchProgress(
   positionSeconds: number,
   durationSeconds: number,
 ): Promise<WatchProgress> {
-  if (looksLikeRealId(videoId)) {
+  await whoIsHere();
+  // A visitor has no place to keep: asking the server only got a refusal every five seconds.
+  if (looksLikeRealId(videoId) && store.loggedIn) {
     const profileId = looksLikeRealId(store.user.activeProfileId ?? "") ? store.user.activeProfileId : undefined;
     const res = await fetch(`/api/videos/${videoId}/progress/`, {
       method: "PUT",
@@ -849,9 +858,83 @@ export async function saveWatchProgress(
 // Merges the two sources the same way getWatchlist() does: real entries (watch_progress,
 // resolved to full VideoSummary rows, cast to Video the same way searchVideos() already
 // does) and whatever mock-shaped video ids are still in the local store.
+/** Sends a request and turns a refusal into the sentence the server gave for it. */
+async function callApi<T = unknown>(path: string, method: string, body?: unknown): Promise<T> {
+  const form = typeof FormData !== "undefined" && body instanceof FormData;
+  const res = await fetch(path, {
+    method,
+    ...(body === undefined ? {} : { body: form ? (body as FormData) : JSON.stringify(body) }),
+    ...(body === undefined || form ? {} : { headers: { "Content-Type": "application/json" } }),
+  });
+  const answer = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(answer.error ?? "Something went wrong. Try again.");
+  return answer;
+}
+
+/** Clears the watch history of the profile in use. */
+export async function clearWatchHistory(): Promise<void> {
+  await whoIsHere();
+  store.watchProgress = [];
+  if (!looksLikeRealId(store.user.id)) return;
+  const profileId = store.user.activeProfileId ?? "";
+  await callApi(
+    `/api/continue-watching/${looksLikeRealId(profileId) ? `?profileId=${encodeURIComponent(profileId)}` : ""}`,
+    "DELETE",
+  );
+}
+
+export interface SignedInDevice {
+  id: string;
+  name: string;
+  kind: "desktop" | "mobile" | "tv";
+  signedInAt: string;
+  current: boolean;
+}
+
+export async function getSignedInDevices(): Promise<SignedInDevice[]> {
+  await whoIsHere();
+  if (!looksLikeRealId(store.user.id)) return [];
+  return (await callApi<{ devices: SignedInDevice[] }>("/api/account/sessions/", "GET")).devices;
+}
+
+/** Signs one device out, or every device but this one. */
+export async function signOutDevice(id?: string): Promise<void> {
+  await callApi(`/api/account/sessions/${id ? `?id=${encodeURIComponent(id)}` : ""}`, "DELETE");
+}
+
+export async function closeAccount(): Promise<void> {
+  await callApi("/api/account/close/", "POST");
+}
+
+/** A new picture for the account itself; null goes back to initials. */
+export async function setAccountPicture(file: File | null): Promise<void> {
+  if (!file) {
+    await callApi("/api/account/avatar/", "DELETE");
+    return;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  await callApi("/api/account/avatar/", "POST", form);
+}
+
+export async function deleteVideo(videoId: string): Promise<void> {
+  await whoIsHere();
+  if (looksLikeRealId(videoId)) await callApi(`/api/studio/videos/${videoId}/`, "DELETE");
+  store.videos = store.videos.filter((video) => video.id !== videoId);
+}
+
+export async function setLiveSlowMode(eventId: string, slowMode: boolean): Promise<void> {
+  if (looksLikeRealId(eventId)) await callApi(`/api/live/events/${eventId}/`, "PATCH", { slowMode });
+}
+
+export async function reportLiveIncident(eventId: string): Promise<void> {
+  if (looksLikeRealId(eventId)) await callApi(`/api/live/${eventId}/incident/`, "POST");
+}
+
 export async function getContinueWatching(): Promise<
   Array<{ video: Video; progress: WatchProgress }>
 > {
+  await whoIsHere();
   const profileParam = looksLikeRealId(store.user.activeProfileId ?? "")
     ? `?profileId=${encodeURIComponent(store.user.activeProfileId!)}`
     : "";
@@ -861,7 +944,6 @@ export async function getContinueWatching(): Promise<
       .then((data) => (data as { items: Array<{ video: Video; progress: WatchProgress }> }).items)
       .catch(() => [] as Array<{ video: Video; progress: WatchProgress }>),
     (async () => {
-      await latency("fast");
       return clone(
         store.watchProgress
           .filter((entry) => !looksLikeRealId(entry.videoId))
@@ -891,7 +973,6 @@ export async function getComments(videoId: string): Promise<Comment[]> {
     return data.items;
   }
 
-  await latency("fast");
   return clone(
     store.comments
       .filter((comment) => comment.videoId === videoId && comment.status !== "removed")
@@ -900,6 +981,7 @@ export async function getComments(videoId: string): Promise<Comment[]> {
 }
 
 export async function postComment(videoId: string, body: string): Promise<Comment> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/videos/${videoId}/comments/`, {
       method: "POST",
@@ -913,7 +995,6 @@ export async function postComment(videoId: string, body: string): Promise<Commen
     return (await res.json()) as Comment;
   }
 
-  await latency();
   const comment: Comment = {
     id: nextId("cmt"),
     videoId,
@@ -949,7 +1030,6 @@ export async function toggleCommentLike(
     return (await res.json()) as { liked: boolean; likes: number };
   }
 
-  await latency("fast");
   const comment = store.comments.find((item) => item.id === commentId);
   if (!comment) return null;
   comment.likedByMe = !comment.likedByMe;
@@ -961,6 +1041,7 @@ export async function replyToComment(
   commentId: string,
   body: string,
 ): Promise<Comment | null> {
+  await whoIsHere();
   if (looksLikeRealId(commentId)) {
     const res = await fetch(`/api/comments/${commentId}/replies/`, {
       method: "POST",
@@ -975,7 +1056,6 @@ export async function replyToComment(
     return (await res.json()) as Comment;
   }
 
-  await latency();
   const comment = store.comments.find((item) => item.id === commentId);
   if (!comment) return null;
   comment.replies = [
@@ -1000,6 +1080,7 @@ export async function moderateComment(
   commentId: string,
   action: "publish" | "hold" | "remove" | "pin" | "heart",
 ): Promise<Comment | null> {
+  await whoIsHere();
   if (looksLikeRealId(commentId)) {
     const res = await fetch(`/api/studio/comments/${commentId}/`, {
       method: "PATCH",
@@ -1039,7 +1120,6 @@ export async function getModerationComments(channelId: string): Promise<Comment[
     return data.items;
   }
 
-  await latency("fast");
   const channelVideoIds = store.videos
     .filter((video) => video.channelId === channelId)
     .map((video) => video.id);
@@ -1055,6 +1135,7 @@ export async function rateVideo(
   videoId: string,
   stars: 1 | 2 | 3 | 4 | 5,
 ): Promise<{ videoId: string; stars: number }> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/videos/${videoId}/rating/`, {
       method: "POST",
@@ -1068,7 +1149,6 @@ export async function rateVideo(
     return (await res.json()) as { videoId: string; stars: number };
   }
 
-  await latency("fast");
   const existing = store.ratings.find(
     (rating) => rating.videoId === videoId && rating.userId === store.user.id,
   );
@@ -1091,6 +1171,7 @@ export async function rateVideo(
 }
 
 export async function getMyRating(videoId: string): Promise<Pick<Rating, "stars"> | null> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/videos/${videoId}/rating/`);
     if (!res.ok) return null;
@@ -1106,6 +1187,7 @@ export async function getMyRating(videoId: string): Promise<Pick<Rating, "stars"
 }
 
 export async function likeVideo(videoId: string) {
+  await whoIsHere();
   const video = store.videos.find((item) => item.id === videoId);
   if (video) video.likes += 1;
   return video ? clone(video) : null;
@@ -1118,6 +1200,7 @@ export async function likeVideo(videoId: string) {
  * mintVideoDownloadUrl() for why the old `video.thumbnailUrl`/fabricated-path approach
  * always 404'd. Real videos only; mock ids never reach this (see the call site). */
 export async function getVideoDownloadUrl(videoId: string): Promise<string> {
+  await whoIsHere();
   const profileId = looksLikeRealId(store.user.activeProfileId ?? "") ? store.user.activeProfileId : undefined;
   const query = profileId ? `?profileId=${encodeURIComponent(profileId)}` : "";
   const res = await fetch(`/api/videos/${videoId}/download/${query}`);
@@ -1129,18 +1212,19 @@ export async function getVideoDownloadUrl(videoId: string): Promise<string> {
   return data.url;
 }
 
-/** Where an audio title's sound comes from. A real upload is streamed through a signed,
+/** Where a title's picture or sound comes from. A real upload is streamed through a signed,
  * access-checked link; everything else carries its own sample file. Null means there is
  * nothing to play. */
-export async function getAudioSource(video: Video): Promise<string | null> {
-  if (looksLikeRealId(video.id) && video.kind === "audio") {
+export async function getMediaSource(video: Pick<Video, "id" | "kind" | "sampleSrc">): Promise<string | null> {
+  await whoIsHere();
+  if (looksLikeRealId(video.id) && (video.kind === "audio" || !video.sampleSrc)) {
     const profileId = looksLikeRealId(store.user.activeProfileId ?? "") ? store.user.activeProfileId : undefined;
     const query = profileId ? `?profileId=${encodeURIComponent(profileId)}` : "";
-    const res = await fetch(`/api/videos/${video.id}/audio/${query}`);
+    const res = await fetch(`/api/videos/${video.id}/${video.kind === "audio" ? "audio" : "stream"}/${query}`);
     if (res.status === 409) return null;
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(data.error ?? "Couldn't load this track. Try again.");
+      throw new Error(data.error ?? "Couldn't load this title. Try again.");
     }
     return ((await res.json()) as { url: string }).url;
   }
@@ -1148,6 +1232,7 @@ export async function getAudioSource(video: Video): Promise<string | null> {
 }
 
 export async function reportVideo(videoId: string, reason: string, details?: string): Promise<void> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/videos/${videoId}/report/`, {
       method: "POST",
@@ -1160,13 +1245,13 @@ export async function reportVideo(videoId: string, reason: string, details?: str
     }
     return;
   }
-  await latency("fast");
 }
 
 // Live 2026-09-15 — real watchlist_items via /api/videos/{id}/watchlist, for real videos
 // only — same looksLikeRealId split as getComments()/rateVideo() above. A guest's or a
 // mock-video's toggle stays purely local, exactly as before.
 export async function toggleWatchlist(videoId: string): Promise<boolean> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/videos/${videoId}/watchlist/`, { method: "POST" });
     if (!res.ok) {
@@ -1177,7 +1262,6 @@ export async function toggleWatchlist(videoId: string): Promise<boolean> {
     return data.inWatchlist;
   }
 
-  await latency("fast");
   // Guests have no per-viewer watchlist state in the mock layer (store.watchlist is a
   // single shared seed, not per-session) — treat every guest toggle as a no-op, same as
   // toggleFollow above, rather than silently mutating the signed-in demo user's list.
@@ -1203,7 +1287,7 @@ export async function getWatchlist(): Promise<Video[]> {
       .then((data) => (data as { items: Video[] }).items)
       .catch(() => [] as Video[]),
     (async () => {
-      await latency("fast");
+      await whoIsHere();
       // Same guest guard as isFollowing/toggleWatchlist above — store.watchlist is the
       // signed-in demo user's seeded list, not a per-session guest list.
       if (!store.loggedIn) return [] as Video[];
@@ -1237,6 +1321,7 @@ async function playlistsFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function getMyPlaylists(videoId?: string): Promise<ViewerPlaylist[]> {
+  await whoIsHere();
   const params = new URLSearchParams();
   if (videoId) params.set("videoId", videoId);
   if (looksLikeRealId(store.user.activeProfileId ?? "")) {
@@ -1271,6 +1356,7 @@ export async function createMyPlaylist(input: {
    * behaves as "account" when there's no real active profile to scope to. */
   scope?: "profile" | "account";
 }): Promise<ViewerPlaylist> {
+  await whoIsHere();
   const { scope, ...rest } = input;
   const profileId =
     scope === "profile" && looksLikeRealId(store.user.activeProfileId ?? "")
@@ -1292,6 +1378,7 @@ export async function updateMyPlaylist(
     scope?: "profile" | "account";
   },
 ): Promise<void> {
+  await whoIsHere();
   const { scope, ...rest } = patch;
   const body: typeof rest & { profileId?: string | "account" } = { ...rest };
   if (scope === "account") {
@@ -1342,6 +1429,7 @@ interface RealLiveEventShape {
   actualStart: string | null;
   endedAt: string | null;
   chatEnabled: boolean;
+  slowMode?: boolean;
   createdAt: string;
   channelName?: string;
   channelAvatarUrl?: string | null;
@@ -1367,6 +1455,7 @@ function mapRealLiveEvent(real: RealLiveEventShape): LiveEvent {
     streamKey: "",
     ingestUrl: "",
     chatEnabled: real.chatEnabled,
+    slowMode: real.slowMode ?? false,
     replayVideoId: null,
     replayPublished: false,
     categoryIds: [],
@@ -1404,7 +1493,6 @@ export async function getLiveEvent(id: string): Promise<LiveEvent | null> {
     if (!res.ok) return null;
     return mapRealLiveEvent(await res.json());
   }
-  await latency("fast");
   return clone(store.liveEvents.find((event) => event.id === id) ?? null);
 }
 
@@ -1415,7 +1503,6 @@ export async function getChannelLiveEvents(channelId: string): Promise<LiveEvent
     const data = (await res.json()) as { events: RealLiveEventShape[] };
     return data.events.map(mapRealLiveEvent);
   }
-  await latency("fast");
   return clone(store.liveEvents.filter((event) => event.channelId === channelId));
 }
 
@@ -1425,6 +1512,7 @@ export async function createLiveEvent(
     "id" | "streamKey" | "ingestUrl" | "viewerCount" | "peakViewers" | "replayVideoId" | "replayPublished" | "actualStart" | "endedAt"
   >,
 ): Promise<LiveEvent> {
+  await whoIsHere();
   if (looksLikeRealId(payload.channelId)) {
     const res = await fetch("/api/live/events/", {
       method: "POST",
@@ -1444,7 +1532,6 @@ export async function createLiveEvent(
     return mapRealLiveEvent(data.event);
   }
 
-  await latency("slow");
   const event: LiveEvent = {
     ...payload,
     id: nextId("live"),
@@ -1478,7 +1565,7 @@ export function generateStreamKey(): string {
 }
 
 export async function regenerateStreamKey(eventId: string): Promise<string | null> {
-  await latency();
+  await whoIsHere();
   const event = store.liveEvents.find((item) => item.id === eventId);
   if (!event) return null;
   event.streamKey = generateStreamKey();
@@ -1495,7 +1582,7 @@ export async function regenerateStreamKey(eventId: string): Promise<string | nul
 }
 
 export async function publishReplay(eventId: string): Promise<LiveEvent | null> {
-  await latency("slow");
+  await whoIsHere();
   const event = store.liveEvents.find((item) => item.id === eventId);
   if (!event) return null;
 
@@ -1546,13 +1633,13 @@ export async function publishReplay(eventId: string): Promise<LiveEvent | null> 
 }
 
 export async function startLiveEvent(eventId: string): Promise<LiveEvent | null> {
+  await whoIsHere();
   if (looksLikeRealId(eventId)) {
     const res = await fetch(`/api/live/events/${eventId}/start/`, { method: "POST" });
     if (!res.ok) return null;
     const data = (await res.json()) as { event: RealLiveEventShape };
     return mapRealLiveEvent(data.event);
   }
-  await latency();
   const event = store.liveEvents.find((item) => item.id === eventId);
   if (!event) return null;
   event.status = "live";
@@ -1582,7 +1669,6 @@ export async function endLiveEvent(eventId: string): Promise<LiveEvent | null> {
     const data = (await res.json()) as { event: RealLiveEventShape };
     return mapRealLiveEvent(data.event);
   }
-  await latency();
   const event = store.liveEvents.find((item) => item.id === eventId);
   if (!event) return null;
   event.status = "ended";
@@ -1592,9 +1678,16 @@ export async function endLiveEvent(eventId: string): Promise<LiveEvent | null> {
   return clone(event);
 }
 
+/** Which family profile is watching, so the server can apply that profile's age limit. */
+function liveProfileParam(): string {
+  const profileId = store.user.activeProfileId ?? "";
+  return looksLikeRealId(profileId) ? `?profileId=${encodeURIComponent(profileId)}` : "";
+}
+
 export async function getChatMessages(eventId: string): Promise<ChatMessage[]> {
+  await whoIsHere();
   try {
-    const res = await fetch(`/api/live/${eventId}/chat`);
+    const res = await fetch(`/api/live/${eventId}/chat/${liveProfileParam()}`);
     if (res.ok) {
       const data = await res.json();
       // A real (possibly genuinely empty) result must never fall through to the mock
@@ -1637,12 +1730,20 @@ export async function sendChatMessage(
   eventId: string,
   body: string,
 ): Promise<ChatMessage> {
+  await whoIsHere();
+  let refusal: string | null = null;
   try {
-    const res = await fetch(`/api/live/${eventId}/chat`, {
+    const res = await fetch(`/api/live/${eventId}/chat/${liveProfileParam()}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: body }),
     });
+    // The server's answer stands for a real stream: a message it refused (slow mode, chat
+    // switched off) must not look sent to the one person who wrote it.
+    if (!res.ok && looksLikeRealId(eventId)) {
+      const problem = (await res.json().catch(() => ({}))) as { error?: string };
+      refusal = problem.error ?? "Your message wasn't sent. Try again.";
+    }
     if (res.ok) {
       const data = await res.json();
       const m = data.message;
@@ -1661,8 +1762,9 @@ export async function sendChatMessage(
       return chatMsg;
     }
   } catch {
-    // Fallback to in-memory store
+    if (looksLikeRealId(eventId)) refusal = "Your message wasn't sent. Check your connection and try again.";
   }
+  if (refusal) throw new Error(refusal);
   const message: ChatMessage = {
     id: nextId("chat"),
     liveEventId: eventId,
@@ -1678,9 +1780,14 @@ export async function sendChatMessage(
 }
 
 export async function moderateChatMessage(
+  eventId: string,
   messageId: string,
   action: "hold" | "remove" | "restore",
 ): Promise<ChatMessage | null> {
+  if (looksLikeRealId(eventId)) {
+    await callApi(`/api/live/${eventId}/chat/${messageId}/`, "DELETE");
+    return null;
+  }
   const message = store.chatMessages.find((item) => item.id === messageId);
   if (!message) return null;
   message.status = action === "restore" ? "visible" : action === "hold" ? "held" : "removed";
@@ -1688,8 +1795,9 @@ export async function moderateChatMessage(
 }
 
 export async function getPolls(eventId: string): Promise<Poll[]> {
+  await whoIsHere();
   try {
-    const res = await fetch(`/api/live/${eventId}/poll`);
+    const res = await fetch(`/api/live/${eventId}/poll/${liveProfileParam()}`);
     if (res.ok) {
       const data = await res.json();
       // A successful real response with no active poll (data.poll === null, the honest,
@@ -1717,6 +1825,7 @@ export async function getPolls(eventId: string): Promise<Poll[]> {
 }
 
 export async function votePoll(eventId: string, pollId: string, optionId: string): Promise<Poll | null> {
+  await whoIsHere();
   const optionIndex = parseInt(optionId.replace("opt_", ""), 10);
   if (!isNaN(optionIndex)) {
     try {
@@ -1725,7 +1834,7 @@ export async function votePoll(eventId: string, pollId: string, optionId: string
       // fell back to the local-only store below. The real, correctly-built server-side
       // vote aggregation in liveChat.ts was unreachable from the shipped UI because of
       // this one wrong path.
-      const res = await fetch(`/api/live/${eventId}/poll`, {
+      const res = await fetch(`/api/live/${eventId}/poll/${liveProfileParam()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "vote", pollId, optionIndex }),
@@ -1764,7 +1873,6 @@ export async function createUploadSession(
   fileName: string,
   fileSizeBytes: number,
 ): Promise<UploadSession> {
-  await latency("fast");
   const session: UploadSession = {
     id: nextId("ups"),
     fileName,
@@ -1846,7 +1954,6 @@ export async function getUploadSession(sessionId: string): Promise<UploadSession
 export async function getThumbnailSuggestions(
   sessionId: string,
 ): Promise<ThumbnailSuggestion[]> {
-  await latency("slow");
   const palettes: Array<[string, string]> = [
     ["#2E5B4A", "#0A1712"],
     ["#5C2A14", "#170A05"],
@@ -1895,9 +2002,12 @@ export function uploadMasterFile(
   signedUrl: string,
   file: File,
   onProgress?: (loadedBytes: number, totalBytes: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.onabort = () => reject(new Error("Upload cancelled."));
     xhr.open("PUT", signedUrl);
     xhr.setRequestHeader("x-upsert", "false");
     xhr.upload.onprogress = (event) => {
@@ -1963,6 +2073,7 @@ export async function getSuggestedThumbnails(
 export async function publishDraft(
   draft: VideoDraft,
 ): Promise<{ id: string; slug: string; status: string }> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.channelId ?? "")) {
     const res = await fetch("/api/studio/videos/", {
       method: "POST",
@@ -2003,7 +2114,6 @@ export async function publishDraft(
     return res.json();
   }
 
-  await latency("slow");
   const session = store.uploadSessions[draft.uploadSessionId];
   const now = new Date().toISOString();
 
@@ -2091,6 +2201,7 @@ export async function updateVideoStatus(
   videoId: string,
   status: ContentStatus,
 ): Promise<Video | null> {
+  await whoIsHere();
   if (looksLikeRealId(videoId)) {
     const res = await fetch(`/api/studio/videos/${videoId}/`, {
       method: "PATCH",
@@ -2104,7 +2215,6 @@ export async function updateVideoStatus(
     return (await res.json()) as Video;
   }
 
-  await latency();
   const video = store.videos.find((item) => item.id === videoId);
   if (!video) return null;
   video.status = status;
@@ -2173,21 +2283,13 @@ export async function updateVideoDetails(videoId: string, patch: VideoDetailsPat
     return;
   }
 
-  await latency();
   const video = store.videos.find((item) => item.id === videoId);
   if (!video) return;
   if (patch.title !== undefined) video.title = patch.title;
   if (patch.description !== undefined) video.synopsis = patch.description;
 }
 
-export async function deleteVideo(videoId: string): Promise<boolean> {
-  await latency();
-  store.videos = store.videos.filter((video) => video.id !== videoId);
-  return true;
-}
-
 export async function validateBulkImport(rowCount = 12): Promise<BulkImportRow[]> {
-  await latency("slow");
   const types: ContentType[] = ["film", "documentary", "education", "commercial", "entertainment"];
   return Array.from({ length: rowCount }, (_, index) => {
     const status: BulkImportRow["status"] =
@@ -2251,19 +2353,16 @@ export async function commitBulkImport(channelId: string, rows: BulkImportRow[])
 /* ============================= Collections =============================== */
 
 export async function getPlaylists(channelId: string): Promise<Playlist[]> {
-  await latency("fast");
   return clone(store.playlists.filter((playlist) => playlist.channelId === channelId));
 }
 
 export async function getPlaylist(id: string): Promise<Playlist | null> {
-  await latency("fast");
   return clone(store.playlists.find((playlist) => playlist.id === id) ?? null);
 }
 
 export async function createPlaylist(
   payload: Pick<Playlist, "channelId" | "title" | "description" | "visibility">,
 ): Promise<Playlist> {
-  await latency();
   const playlist: Playlist = {
     ...payload,
     id: nextId("pl"),
@@ -2279,7 +2378,6 @@ export async function updatePlaylist(
   id: string,
   patch: Partial<Playlist>,
 ): Promise<Playlist | null> {
-  await latency("fast");
   const playlist = store.playlists.find((item) => item.id === id);
   if (!playlist) return null;
   Object.assign(playlist, patch, { updatedAt: new Date().toISOString() });
@@ -2304,7 +2402,6 @@ export async function getSeries(channelId?: string): Promise<Series[]> {
       thumbnailUrl: undefined,
     }));
   }
-  await latency("fast");
   return clone(
     channelId
       ? store.series.filter((item) => item.channelId === channelId)
@@ -2399,6 +2496,7 @@ export async function getCreatorAnalytics(
       countries: Array<{ label: string; value: number; share: number }>;
       devices: Array<{ label: string; value: number; share: number }>;
       languages: Array<{ label: string; value: number; share: number }>;
+      adverts: { impressions: number; completed: number; ecpmMinor: number; revenueMinor: number };
     };
     return {
       channelId: real.channelId,
@@ -2433,12 +2531,18 @@ export async function getCreatorAnalytics(
         views: row.views,
         model: row.model as AccessModel,
       })),
-      adPerformance: { impressions: 0, fillRate: 0, ecpm: 0, revenue: 0 },
+      adPerformance: {
+        impressions: real.adverts.impressions,
+        // Not recorded: the site only knows about the adverts it showed, not the gaps it left.
+        fillRate: 0,
+        completionRate: real.adverts.impressions > 0 ? (real.adverts.completed / real.adverts.impressions) * 100 : 0,
+        ecpm: real.adverts.ecpmMinor / 100,
+        revenue: real.adverts.revenueMinor,
+      },
       topVideos: real.topVideos,
     };
   }
 
-  await latency();
   return buildCreatorAnalytics(channelId, range);
 }
 
@@ -2488,7 +2592,6 @@ export async function getRevenueSummary(channelId: string): Promise<RevenueSumma
     };
   }
 
-  await latency();
   return buildRevenueSummary(channelId);
 }
 
@@ -2509,7 +2612,6 @@ export async function getCampaignSeries(campaignId: string, days = 28) {
     }));
   }
 
-  await latency("fast");
   return buildCampaignSeries(campaignId, days);
 }
 
@@ -2611,6 +2713,7 @@ function mapRealCampaign(raw: RealCampaign): Campaign {
 }
 
 export async function getCampaigns(advertiserId?: string): Promise<Campaign[]> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch("/api/campaigns/");
     if (!res.ok) throw new Error(`GET /api/campaigns failed with ${res.status}`);
@@ -2618,7 +2721,6 @@ export async function getCampaigns(advertiserId?: string): Promise<Campaign[]> {
     return campaigns.map(mapRealCampaign);
   }
 
-  await latency("fast");
   return clone(
     advertiserId
       ? store.campaigns.filter((campaign) => campaign.advertiserId === advertiserId)
@@ -2635,7 +2737,6 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
     return mapRealCampaign(campaign);
   }
 
-  await latency("fast");
   return clone(store.campaigns.find((campaign) => campaign.id === id) ?? null);
 }
 
@@ -2646,6 +2747,7 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
 export async function createCampaign(
   payload: Omit<Campaign, "id" | "status" | "spend" | "metrics" | "createdAt" | "submittedAt">,
 ): Promise<Campaign> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch("/api/campaigns/", {
       method: "POST",
@@ -2674,7 +2776,6 @@ export async function createCampaign(
     return created;
   }
 
-  await latency("slow");
   const now = new Date().toISOString();
   const campaign: Campaign = {
     ...payload,
@@ -2732,6 +2833,7 @@ export async function updateCampaignStatus(
   status: CampaignStatus,
   reason = "",
 ): Promise<Campaign | null> {
+  await whoIsHere();
   if (looksLikeRealId(id)) {
     const res = await fetch(`/api/campaigns/${id}/status/`, {
       method: "PATCH",
@@ -2745,7 +2847,6 @@ export async function updateCampaignStatus(
     return getCampaign(id);
   }
 
-  await latency();
   const campaign = store.campaigns.find((item) => item.id === id);
   if (!campaign) return null;
   campaign.status = status;
@@ -3012,13 +3113,13 @@ export async function recordProductLinkClick(videoId: string, linkId: string, co
 /* ================================ Admin ================================== */
 
 export async function getAdminSummary(): Promise<AdminDashboardSummary> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/summary/`);
     if (!res.ok) throw new Error(`GET /api/admin/summary failed with ${res.status}`);
     return (await res.json()) as AdminDashboardSummary;
   }
 
-  await latency();
   const open = store.moderationQueue.filter((item) => item.status === "open");
   return {
     pendingContent: open.filter((item) => item.queue === "pending-review").length,
@@ -3041,13 +3142,13 @@ export async function getAdminSummary(): Promise<AdminDashboardSummary> {
  * real Postgres-backed session), so the mock branch below is a placeholder that should
  * never actually be reached in practice. */
 export async function getAdminFinance(): Promise<AdminFinanceSummary> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/finance/`);
     if (!res.ok) throw new Error(`GET /api/admin/finance failed with ${res.status}`);
     return (await res.json()) as AdminFinanceSummary;
   }
 
-  await latency();
   return {
     platform: { commission30dMinor: 0, payoutsDueMinor: 0, currency: "AUD" },
     trend: [],
@@ -3061,13 +3162,13 @@ export async function getAdminFinance(): Promise<AdminFinanceSummary> {
  * "mock branch is a placeholder, never actually reached" reasoning as getAdminFinance()
  * above — every real /admin session is already real by construction. */
 export async function getAdminAnalytics(range: AnalyticsRange = "28d"): Promise<PlatformAnalyticsSummary> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/analytics/?range=${range}`);
     if (!res.ok) throw new Error(`GET /api/admin/analytics failed with ${res.status}`);
     return (await res.json()) as PlatformAnalyticsSummary;
   }
 
-  await latency();
   return {
     range,
     totals: { views: 0, uniqueViewers: 0, watchTimeSeconds: 0, completionRate: 0, averageViewDuration: 0 },
@@ -3084,6 +3185,7 @@ export async function getAdminAnalytics(range: AnalyticsRange = "28d"): Promise<
 export async function getModerationQueue(
   queue?: ModerationItem["queue"],
 ): Promise<ModerationItem[]> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const qs = queue ? `?queue=${encodeURIComponent(queue)}` : "";
     const res = await fetch(`/api/admin/moderation/${qs}`);
@@ -3092,7 +3194,6 @@ export async function getModerationQueue(
     return data.items;
   }
 
-  await latency("fast");
   const items = queue
     ? store.moderationQueue.filter((item) => item.queue === queue)
     : store.moderationQueue;
@@ -3124,6 +3225,7 @@ export async function actionModerationItem(
   action: ModerationAction,
   reason: string,
 ): Promise<{ item: ModerationItem; audit: AuditLogEntry } | null> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/moderation/${itemId}/action/`, {
       method: "POST",
@@ -3166,7 +3268,6 @@ export async function actionModerationItem(
     };
   }
 
-  await latency();
   const item = store.moderationQueue.find((entry) => entry.id === itemId);
   if (!item) return null;
 
@@ -3240,6 +3341,7 @@ export async function getAuditLog(filters: {
   targetType?: string;
   query?: string;
 } = {}): Promise<AuditLogEntry[]> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const params = new URLSearchParams();
     if (filters.severity) params.set("severity", filters.severity);
@@ -3254,7 +3356,6 @@ export async function getAuditLog(filters: {
     return filters.actor ? data.items.filter((entry) => entry.actor === filters.actor) : data.items;
   }
 
-  await latency("fast");
   return clone(
     store.auditLog.filter((entry) => {
       if (filters.actor && entry.actor !== filters.actor) return false;
@@ -3271,6 +3372,7 @@ export async function getAuditLog(filters: {
 }
 
 export async function getAdminUsers() {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/users/`);
     if (!res.ok) throw new Error(`GET /api/admin/users failed with ${res.status}`);
@@ -3278,7 +3380,6 @@ export async function getAdminUsers() {
     return data.items;
   }
 
-  await latency("fast");
   return clone(store.adminUsers);
 }
 
@@ -3291,6 +3392,7 @@ export async function createAdminUser(input: {
   fullName: string;
   roles: User["roles"];
 }): Promise<CreateAdminUserResult> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/users/`, {
       method: "POST",
@@ -3306,7 +3408,6 @@ export async function createAdminUser(input: {
     return { outcome: "success", id: data.id, tempPassword: data.tempPassword };
   }
 
-  await latency("fast");
   if (store.adminUsers.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
     return { outcome: "email_taken" };
   }
@@ -3338,6 +3439,7 @@ export async function createAdminUser(input: {
 }
 
 export async function setPassword(newPassword: string): Promise<void> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/auth/set-password/`, {
       method: "POST",
@@ -3352,7 +3454,6 @@ export async function setPassword(newPassword: string): Promise<void> {
     return;
   }
 
-  await latency("fast");
   store.user.mustChangePassword = false;
 }
 
@@ -3361,6 +3462,7 @@ export async function updateUserRole(
   roles: User["roles"],
   reason: string,
 ): Promise<void> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/users/${userId}/`, {
       method: "PATCH",
@@ -3371,7 +3473,6 @@ export async function updateUserRole(
     return;
   }
 
-  await latency("fast");
   const row = store.adminUsers.find((entry) => entry.id === userId);
   if (row) row.roles = roles;
   recordAudit({
@@ -3390,6 +3491,7 @@ export async function updateUserStatus(
   status: User["status"],
   reason: string,
 ): Promise<void> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/users/${userId}/`, {
       method: "PATCH",
@@ -3400,7 +3502,6 @@ export async function updateUserStatus(
     return;
   }
 
-  await latency("fast");
   const row = store.adminUsers.find((entry) => entry.id === userId);
   if (row) row.status = status;
   recordAudit({
@@ -3415,6 +3516,7 @@ export async function updateUserStatus(
 }
 
 export async function getOrganisations(): Promise<Organisation[]> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/organisations/`);
     if (!res.ok) throw new Error(`GET /api/admin/organisations failed with ${res.status}`);
@@ -3422,7 +3524,6 @@ export async function getOrganisations(): Promise<Organisation[]> {
     return data.items;
   }
 
-  await latency("fast");
   return clone(store.organisations);
 }
 
@@ -3431,6 +3532,7 @@ export async function updateOrganisationStatus(
   status: Organisation["verificationStatus"],
   reason: string,
 ): Promise<Organisation | null> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/organisations/${orgId}/`, {
       method: "PATCH",
@@ -3446,7 +3548,6 @@ export async function updateOrganisationStatus(
     return data.items.find((org) => org.id === orgId) ?? null;
   }
 
-  await latency();
   const org = store.organisations.find((entry) => entry.id === orgId);
   if (!org) return null;
   org.verificationStatus = status;
@@ -3478,7 +3579,6 @@ export async function updateOrganisationStatus(
 }
 
 export async function getCases(): Promise<AdminCase[]> {
-  await latency("fast");
   return clone(store.adminCases);
 }
 
@@ -3487,7 +3587,7 @@ export async function addCaseNote(
   body: string,
   kind: "note" | "escalation" | "resolution",
 ): Promise<AdminCase | null> {
-  await latency("fast");
+  await whoIsHere();
   const item = store.adminCases.find((entry) => entry.id === caseId);
   if (!item) return null;
   item.notes = [
@@ -3522,6 +3622,7 @@ const COMMISSION_SCOPE_LABEL: Record<string, string> = {
 };
 
 export async function getPlatformConfig(): Promise<PlatformConfigTables> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     // Categories and commissions are real now — the remaining five tables have no
     // backing table yet (no real consumer reads pricing rules/taxes/currencies/payout
@@ -3561,13 +3662,13 @@ export async function getPlatformConfig(): Promise<PlatformConfigTables> {
     return clone(store.config);
   }
 
-  await latency("fast");
   return clone(store.config);
 }
 
 export async function addCategory(
   payload: Omit<Category, "id" | "videoCount">,
 ): Promise<Category> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/admin/categories/`, {
       method: "POST",
@@ -3581,7 +3682,6 @@ export async function addCategory(
     return (await res.json()) as Category;
   }
 
-  await latency();
   const category: Category = { ...payload, id: nextId("cat"), videoCount: 0 };
   store.config.categories = [...store.config.categories, category];
   store.categories = [...store.categories, category];
@@ -3601,6 +3701,7 @@ export async function updateConfigTable<K extends keyof PlatformConfigTables>(
   table: K,
   rows: PlatformConfigTables[K],
 ): Promise<PlatformConfigTables[K]> {
+  await whoIsHere();
   // Real admin, "categories" table only: /admin/settings only ever mutates this table's
   // `featured` switch, one row at a time — diff against the previous rows (still cached
   // in store.config from getPlatformConfig()'s real branch above) to find which row(s)
@@ -3650,7 +3751,6 @@ export async function updateConfigTable<K extends keyof PlatformConfigTables>(
     return config.commissions as PlatformConfigTables[K];
   }
 
-  await latency("fast");
   store.config[table] = rows;
   recordAudit({
     actor: store.user.name,
@@ -3770,9 +3870,24 @@ function applyRealAccount(account: RealAccount): void {
   }
 }
 
-export async function getCurrentUser(): Promise<User | null> {
-  const res = await fetch("/api/auth/me");
-  const data = (await res.json()) as { account: RealAccount | null };
+export function getCurrentUser(): Promise<User | null> {
+  return (userLookup = lookUpCurrentUser());
+}
+
+async function lookUpCurrentUser(): Promise<User | null> {
+  const res = await earlyFetch(EARLY_ME);
+  const data = (await res.json()) as {
+    account: RealAccount | null;
+    settings?: Partial<Pick<User, "notificationPreferences" | "privacy" | "parentalControls">> | null;
+    profiles?: Array<{
+      id: string;
+      name: string;
+      avatarUrl: string | null;
+      isKids: boolean;
+      maturityRating: "ALL" | "PG" | "TEEN" | "18+";
+      hasPinSet: boolean;
+    }> | null;
+  };
 
   if (!data.account) {
     store.loggedIn = false;
@@ -3785,36 +3900,20 @@ export async function getCurrentUser(): Promise<User | null> {
 
   if (looksLikeRealId(data.account.id)) {
     try {
-      
-        
-        const sRes = await fetch("/api/account/settings");
-      if (sRes.ok) {
-        const sData = await sRes.json();
-        if (sData.notificationPreferences) store.user.notificationPreferences = sData.notificationPreferences;
-        if (sData.privacy) store.user.privacy = sData.privacy;
-        if (sData.parentalControls) store.user.parentalControls = sData.parentalControls;
-      }
-      
-      const pRes = await fetch("/api/account/profiles");
-      if (pRes.ok) {
-        const pData = (await pRes.json()) as {
-          profiles: Array<{
-            id: string;
-            name: string;
-            avatarUrl: string | null;
-            isKids: boolean;
-            maturityRating: "ALL" | "PG" | "TEEN" | "18+";
-            hasPinSet: boolean;
-          }>;
-        };
+      if (data.settings?.notificationPreferences) store.user.notificationPreferences = data.settings.notificationPreferences;
+      if (data.settings?.privacy) store.user.privacy = data.settings.privacy;
+      if (data.settings?.parentalControls) store.user.parentalControls = data.settings.parentalControls;
+
+      const profiles = data.profiles;
+      if (profiles) {
         // A real (possibly genuinely empty) profiles list must replace the seeded mock
-        // demo profiles, not leave them in place — `pData.profiles.length > 0` used to gate
+        // demo profiles, not leave them in place — `profiles.length > 0` used to gate
         // this assignment, so any real account with zero real profiles (most accounts —
         // profiles are an opt-in Family Tier feature) kept showing the mock seed's fake
         // demo family members in its profile switcher instead of an honest "no profiles
         // yet" state. Same "real empty result discarded for a mock fallback" bug pattern
         // already found and fixed twice elsewhere (getChatMessages/getPolls).
-        if (Array.isArray(pData.profiles)) {
+        {
           const profileGradients: Array<[string, string]> = [
             ["#5B8DEF", "#243F80"],
             ["#38A8E0", "#175E85"],
@@ -3824,7 +3923,7 @@ export async function getCurrentUser(): Promise<User | null> {
             ["#E5A83B", "#96661A"],
           ];
           const selfProfile = store.user.profiles.find((p) => p.id === `real-self-${store.user.id}`);
-            const fetchedProfiles = pData.profiles.map((p, idx) => ({
+            const fetchedProfiles = profiles.map((p, idx) => ({
               id: p.id,
               name: p.name,
               kind: p.isKids ? "child" : p.maturityRating === "TEEN" ? "teen" : "adult",
@@ -3867,7 +3966,7 @@ const REAL_ACCOUNT_FIELDS = ["name", "email", "handle", "country", "language"] a
 // alike — same split as updateChannel()'s avatarUrl/bannerUrl exclusion, and for the same
 // reason where it's avatarUrl here too.
 export async function updateUser(patch: Partial<User>): Promise<User> {
-  await latency("fast");
+  await whoIsHere();
   Object.assign(store.user, patch);
 
   if (looksLikeRealId(store.user.id)) {
@@ -3877,7 +3976,7 @@ export async function updateUser(patch: Partial<User>): Promise<User> {
     if ("parentalControls" in patch) settingsPatch.parentalControls = patch.parentalControls;
 
     if (Object.keys(settingsPatch).length > 0) {
-      const sRes = await fetch("/api/account/settings", {
+      const sRes = await fetch("/api/account/settings/", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settingsPatch),
@@ -3907,7 +4006,7 @@ export async function updateUser(patch: Partial<User>): Promise<User> {
 }
 
 export async function switchProfile(profileId: string): Promise<User> {
-  await latency("fast");
+  await whoIsHere();
   store.user.activeProfileId = profileId;
   persistActiveProfile(profileId);
   return clone(store.user);
@@ -3918,6 +4017,7 @@ export async function switchProfile(profileId: string): Promise<User> {
  * Mock/demo profiles keep the old local compare against `profile.pinCode`, consistent
  * with the rest of this file's mock branches never enforcing real security. */
 export async function verifyProfilePin(profileId: string, pin: string): Promise<boolean> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/account/profiles/${profileId}/verify-pin/`, {
       method: "POST",
@@ -3931,17 +4031,18 @@ export async function verifyProfilePin(profileId: string, pin: string): Promise<
     const data = (await res.json()) as { correct: boolean };
     return data.correct;
   }
-  await latency("fast");
   const profile = store.user.profiles?.find((p) => p.id === profileId);
   return Boolean(profile?.pinCode && profile.pinCode === pin);
 }
 
 export async function setActiveRole(role: User["activeRole"]): Promise<User> {
+  await whoIsHere();
   store.user.activeRole = role;
   return clone(store.user);
 }
 
 export async function getPurchases(): Promise<PurchaseRecord[]> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/purchases/`);
     if (!res.ok) throw new Error(`GET /api/purchases failed with ${res.status}`);
@@ -3974,7 +4075,6 @@ export async function getPurchases(): Promise<PurchaseRecord[]> {
     }));
   }
 
-  await latency("fast");
   return clone(store.purchases);
 }
 
@@ -4040,6 +4140,7 @@ const PLAN_DISPLAY: Record<string, { name: string; benefits: string[] }> = {
 };
 
 export async function getSubscriptions(): Promise<Subscription[]> {
+  await whoIsHere();
   if (looksLikeRealId(store.user.id)) {
     const res = await fetch(`/api/subscriptions/`);
     if (!res.ok) throw new Error(`GET /api/subscriptions failed with ${res.status}`);
@@ -4079,13 +4180,13 @@ export async function getSubscriptions(): Promise<Subscription[]> {
   // same guard watchlist/following/watch-history already use, just missing here.
   if (!store.loggedIn) return [];
 
-  await latency("fast");
   return clone(store.subscriptions);
 }
 
 /** Real only — a mock account's fixture data never had genuine Stripe invoices behind
  * it, so this only ever returns something for a real, signed-in account. */
 export async function getPlanPurchases(): Promise<PlanPurchase[]> {
+  await whoIsHere();
   if (!looksLikeRealId(store.user.id) || !store.loggedIn) return [];
   const res = await fetch(`/api/subscriptions/purchases/`);
   if (!res.ok) throw new Error(`GET /api/subscriptions/purchases failed with ${res.status}`);
@@ -4113,6 +4214,7 @@ export async function getPlanPurchases(): Promise<PlanPurchase[]> {
 }
 
 export async function cancelSubscription(id: string): Promise<Subscription | null> {
+  await whoIsHere();
   if (looksLikeRealId(id)) {
     const res = await fetch(`/api/subscriptions/${id}/cancel/`, { method: "POST" });
     if (!res.ok) return null;
@@ -4131,7 +4233,6 @@ export async function cancelSubscription(id: string): Promise<Subscription | nul
     };
   }
 
-  await latency();
   const subscription = store.subscriptions.find((item) => item.id === id);
   if (!subscription) return null;
   subscription.status = "cancelled";
@@ -4139,6 +4240,7 @@ export async function cancelSubscription(id: string): Promise<Subscription | nul
 }
 
 export async function resumeSubscription(id: string): Promise<Subscription | null> {
+  await whoIsHere();
   if (looksLikeRealId(id)) {
     const res = await fetch(`/api/subscriptions/${id}/resume/`, { method: "POST" });
     if (!res.ok) return null;
@@ -4157,7 +4259,6 @@ export async function resumeSubscription(id: string): Promise<Subscription | nul
     };
   }
 
-  await latency();
   const subscription = store.subscriptions.find((item) => item.id === id);
   if (!subscription) return null;
   subscription.status = "active";
@@ -4166,17 +4267,17 @@ export async function resumeSubscription(id: string): Promise<Subscription | nul
 }
 
 export async function getNotifications(): Promise<AppNotification[]> {
-  const res = await fetch("/api/notifications");
+  const res = await fetch("/api/notifications/");
   if (!res.ok) throw new Error("Failed to load notifications");
   return res.json();
 }
 
 export async function markNotificationRead(id: string): Promise<void> {
-  await fetch(`/api/notifications/${id}/read`, { method: "PATCH" });
+  await fetch(`/api/notifications/${id}/read/`, { method: "PATCH" });
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
-  await fetch("/api/notifications", { method: "POST" });
+  await fetch("/api/notifications/", { method: "POST" });
 }
 
 /* ------------------------------- Auth ---------------------------------- */
@@ -4199,7 +4300,7 @@ export async function register(payload: {
   abn?: string;
   acn?: string;
 }): Promise<{ userId: string; verificationRequired: true }> {
-  const res = await fetch("/api/auth/register", {
+  const res = await fetch("/api/auth/register/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -4232,9 +4333,8 @@ export async function register(payload: {
 export const MOCK_OTP = "000000";
 
 export async function verifyOtp(code: string): Promise<{ ok: boolean; message?: string }> {
-  await latency();
   if (code.replace(/\s/g, "") !== MOCK_OTP) {
-    return { ok: false, message: "That code is not correct. Use 000000 for this demo." };
+    return { ok: false, message: "That code is not correct. Enter 000000 to confirm." };
   }
   store.user.emailVerified = true;
   store.user.mobileVerified = true;
@@ -4248,7 +4348,7 @@ export async function login(payload: {
   password: string;
   remember?: boolean;
 }): Promise<User> {
-  const res = await fetch("/api/auth/login", {
+  const res = await fetch("/api/auth/login/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -4266,7 +4366,7 @@ export async function login(payload: {
 }
 
 export async function logout(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST" }).catch(() => {
+  await fetch("/api/auth/logout/", { method: "POST" }).catch(() => {
     // Best-effort: even if the network call fails, the client still forgets the
     // session below — worst case a still-valid server-side session outlives this tab,
     // which expires on its own (session.ts's expiry) rather than leaking access.

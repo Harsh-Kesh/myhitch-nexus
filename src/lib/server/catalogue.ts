@@ -17,6 +17,7 @@
 // counts like `followers`/`totalViews` on a channel are analytics-pipeline outputs that
 // don't exist yet either — returned as 0 with a comment, not invented.
 import "server-only";
+import { catalogueMemory } from "./catalogueFreshness";
 import { query, queryOne } from "./db";
 import { getTypesenseClient, VIDEOS_COLLECTION } from "./typesense";
 import { activateScheduledVideos } from "./videoPublishing";
@@ -425,48 +426,100 @@ export async function getContinueWatchingVideos(
 
 /* ============================ Home / Featured ============================ */
 
-async function getVideosByType(contentType: string, limit: number): Promise<VideoSummary[]> {
-  const rows = await query<VideoSummaryRow>(
-    `select ${VIDEO_SUMMARY_COLUMNS}
-     from videos v
-     ${VIDEO_SUMMARY_JOINS}
-     where v.status = 'published' and v.content_type = $1
-     order by v.views desc
-     limit $2`,
-    [contentType, limit],
-  );
-  return rows.map(mapVideoSummary);
+/** How many of each list the home page can show. "Recommended" is read longer than it is
+ * shown, because titles already in someone's "Continue watching" are taken out of it. */
+const FEED_PER_TYPE = 12;
+const FEED_HERO = 6;
+const FEED_RECOMMENDED = 12;
+const CONTINUE_LIMIT = 10;
+
+interface PublicFeed {
+  byType: Map<string, VideoSummary[]>;
+  hero: VideoSummary[];
+  /** Top rated first. Not a real recommendation model (no such pipeline exists — SRS §6.9). */
+  topRated: VideoSummary[];
 }
 
-async function getTopViewedVideos(limit: number): Promise<VideoSummary[]> {
-  const rows = await query<VideoSummaryRow>(
-    `select ${VIDEO_SUMMARY_COLUMNS}
-     from videos v
+/** Everything on the home page that is the same for every visitor, in one query instead of
+ * thirteen. */
+async function loadPublicFeed(): Promise<PublicFeed> {
+  await activateScheduledVideos();
+  const rows = await query<VideoSummaryRow & { type_rank: string; view_rank: string; rating_rank: string }>(
+    `with ranked as (
+       select id,
+         row_number() over (partition by content_type order by views desc, id) as type_rank,
+         row_number() over (order by views desc, id) as view_rank,
+         row_number() over (order by rating_average desc, rating_count desc, id) as rating_rank
+       from videos where status = 'published'
+     )
+     select ${VIDEO_SUMMARY_COLUMNS}, k.type_rank, k.view_rank, k.rating_rank
+     from ranked k
+     join videos v on v.id = k.id
      ${VIDEO_SUMMARY_JOINS}
-     where v.status = 'published'
-     order by v.views desc
-     limit $1`,
-    [limit],
+     where k.type_rank <= $1 or k.view_rank <= $2 or k.rating_rank <= $3`,
+    [FEED_PER_TYPE, FEED_HERO, FEED_RECOMMENDED + CONTINUE_LIMIT],
   );
-  return rows.map(mapVideoSummary);
+
+  const ranked = rows.map((row) => ({
+    video: mapVideoSummary(row),
+    type: Number(row.type_rank),
+    views: Number(row.view_rank),
+    rating: Number(row.rating_rank),
+  }));
+  const top = (key: "type" | "views" | "rating", limit: number, list = ranked) =>
+    list
+      .filter((entry) => entry[key] <= limit)
+      .sort((a, b) => a[key] - b[key])
+      .map((entry) => entry.video);
+
+  const types = new Set(ranked.map((entry) => entry.video.contentType));
+  return {
+    byType: new Map(
+      [...types].map((type) => [
+        type,
+        top("type", FEED_PER_TYPE, ranked.filter((entry) => entry.video.contentType === type)),
+      ]),
+    ),
+    hero: top("views", FEED_HERO),
+    topRated: top("rating", FEED_RECOMMENDED + CONTINUE_LIMIT),
+  };
 }
 
-/** Top-rated published videos, excluding `excludeIds` (typically whatever's already in
- * the viewer's own "Continue watching" rail) — the home page's "Recommended for you".
- * Not a real recommendation model (no such pipeline exists — SRS §6.9), same honest
- * limitation the mock version it replaces had; `= any('{}')` matches nothing, so an
- * empty exclude list (a guest, or nothing in progress) is a no-op filter, not an error. */
-async function getRecommendedVideos(excludeIds: string[], limit: number): Promise<VideoSummary[]> {
-  const rows = await query<VideoSummaryRow>(
-    `select ${VIDEO_SUMMARY_COLUMNS}
-     from videos v
-     ${VIDEO_SUMMARY_JOINS}
-     where v.status = 'published' and not (v.id = any($1::uuid[]))
-     order by v.rating_average desc, v.rating_count desc
-     limit $2`,
-    [excludeIds, limit],
-  );
-  return rows.map(mapVideoSummary);
+const FEED_FRESH_MS = 30_000;
+const FEED_USABLE_MS = 120_000;
+
+/** The public feed, remembered for half a minute. For a little longer than that a visitor
+ * still gets the remembered one at once while a new one is read behind them. Publishing,
+ * restricting or repricing a video clears it straight away (catalogueFreshness.ts), so only
+ * view counts can be this old. */
+function getPublicFeed(): Promise<PublicFeed> {
+  const memory = catalogueMemory();
+  const read = () => {
+    const entry = { value: loadPublicFeed() as Promise<unknown>, at: Date.now(), refreshing: false };
+    // A failed read is not remembered: the next visitor tries again.
+    entry.value.catch(() => {
+      if (memory.feed === entry) memory.feed = null;
+    });
+    return entry;
+  };
+
+  const known = memory.feed;
+  const age = known ? Date.now() - known.at : Infinity;
+  if (!known || age > FEED_USABLE_MS) {
+    memory.feed = read();
+  } else if (age > FEED_FRESH_MS && !known.refreshing) {
+    known.refreshing = true;
+    const next = read();
+    next.value.then(
+      () => {
+        if (memory.feed === known) memory.feed = next;
+      },
+      () => {
+        known.refreshing = false;
+      },
+    );
+  }
+  return (known && age <= FEED_USABLE_MS ? known : memory.feed!).value as Promise<PublicFeed>;
 }
 
 /** Real videos from organizations `accountId` follows, most recently published first —
@@ -511,42 +564,30 @@ export interface FeaturedCatalogue {
  * defensible, data-driven stand-in for what a human curator would otherwise choose.
  */
 export async function getFeaturedRails(accountId: string | null, profileId: string | null = null): Promise<FeaturedCatalogue> {
-  const continueEntries = accountId ? await getContinueWatchingVideos(accountId, profileId) : [];
+  const [feed, continueEntries, followedVideos] = await Promise.all([
+    getPublicFeed(),
+    accountId ? getContinueWatchingVideos(accountId, profileId) : Promise.resolve([]),
+    accountId ? getFollowedChannelVideos(accountId, 12) : Promise.resolve([]),
+  ]);
   const continueVideos = continueEntries
     .filter((entry) => !entry.progress.completed)
     .map((entry) => entry.video)
-    .slice(0, 10);
-  const continueIds = continueVideos.map((video) => video.id);
+    .slice(0, CONTINUE_LIMIT);
+  const continueIds = new Set(continueVideos.map((video) => video.id));
 
-  const [
-    followedVideos,
-    films,
-    commercial,
-    education,
-    news,
-    documentary,
-    entertainment,
-    creators,
-    government,
-    nonprofit,
-    tourism,
-    recommended,
-    hero,
-  ] = await Promise.all([
-    accountId ? getFollowedChannelVideos(accountId, 12) : Promise.resolve([]),
-    getVideosByType("film", 12),
-    getVideosByType("commercial", 12),
-    getVideosByType("education", 12),
-    getVideosByType("news", 6),
-    getVideosByType("documentary", 6),
-    getVideosByType("entertainment", 12),
-    getVideosByType("user-generated", 12),
-    getVideosByType("government", 4),
-    getVideosByType("nonprofit", 4),
-    getVideosByType("tourism", 4),
-    getRecommendedVideos(continueIds, 12),
-    getTopViewedVideos(6),
-  ]);
+  const ofType = (contentType: string, limit: number) => (feed.byType.get(contentType) ?? []).slice(0, limit);
+  const films = ofType("film", 12);
+  const commercial = ofType("commercial", 12);
+  const education = ofType("education", 12);
+  const news = ofType("news", 6);
+  const documentary = ofType("documentary", 6);
+  const entertainment = ofType("entertainment", 12);
+  const creators = ofType("user-generated", 12);
+  const government = ofType("government", 4);
+  const nonprofit = ofType("nonprofit", 4);
+  const tourism = ofType("tourism", 4);
+  const recommended = feed.topRated.filter((video) => !continueIds.has(video.id)).slice(0, FEED_RECOMMENDED);
+  const hero = feed.hero;
 
   const rails: FeaturedRail[] = [
     ...(continueVideos.length
@@ -717,6 +758,8 @@ export interface VideoDetail extends VideoSummary {
   seriesTitle: string | null;
   seasonNumber: number | null;
   episodeNumber: number | null;
+  nextEpisode: { id: string; title: string } | null;
+  uploaded: boolean;
   credits: Array<{ role: string; name: string; character: string | null }>;
   tags: string[];
   categoryIds: string[];
@@ -732,44 +775,12 @@ export interface VideoDetail extends VideoSummary {
   qualities: Array<{ id: string; label: string; height: number; bitrateKbps: number }>;
 }
 
-/** Returns null rather than throwing for "not found" — the route handler decides that's
- * a 404, this layer just reports absence. pricing/rights come from mapVideoSummary()
- * (VIDEO_SUMMARY_COLUMNS already joins both) — no separate query for either here. */
-export async function getVideoById(id: string): Promise<VideoDetail | null> {
-  await activateScheduledVideos();
-  const row = await queryOne<
-    VideoSummaryRow & {
-      production_company: string | null;
-      has_audio_description: boolean;
-      trailer_available: boolean;
-      language_code: string | null;
-      sample_src: string | null;
-      watermark_enabled: boolean;
-      series_id: string | null;
-      series_title: string | null;
-      season_number: number | null;
-      episode_number: number | null;
-    }
-  >(
-    `select ${VIDEO_SUMMARY_COLUMNS},
-       v.production_company, v.has_audio_description, v.trailer_available,
-       v.language_code, v.sample_src, v.watermark_enabled,
-       v.series_id, s.title as series_title, v.season_number, v.episode_number
-     from videos v
-     ${VIDEO_SUMMARY_JOINS}
-     left join series s on s.id = v.series_id
-     where (v.id::text = $1 or v.slug = $1) and v.status = 'published'`,
-    [id],
-  );
-  if (!row) return null;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  // row.id, not the raw `id` param — the param can be a slug (this query's own where
-  // clause deliberately accepts either), but every one of these child tables' video_id
-  // columns is a real uuid FK, so a slug string here throws "invalid input syntax for
-  // type uuid" rather than silently matching nothing. Never actually hit before this
-  // was first tested by looking a real video up by slug rather than by id.
-  const videoId = row.id;
-  const [credits, tagRows, categoryRows, subtitleRows, audioRows, qualityRows] = await Promise.all([
+/** A video's child rows. Takes the video's real id, never a slug: every video_id column here
+ * is a uuid. */
+function loadVideoParts(videoId: string) {
+  return Promise.all([
     query<{ role: string; name: string; character_name: string | null }>(
       "select role, name, character_name from video_credits where video_id = $1 order by ordering",
       [videoId],
@@ -793,6 +804,58 @@ export async function getVideoById(id: string): Promise<VideoDetail | null> {
       [videoId],
     ),
   ]);
+}
+
+/** Returns null rather than throwing for "not found" — the route handler decides that's
+ * a 404, this layer just reports absence. pricing/rights come from mapVideoSummary()
+ * (VIDEO_SUMMARY_COLUMNS already joins both) — no separate query for either here. */
+export async function getVideoById(id: string): Promise<VideoDetail | null> {
+  await activateScheduledVideos();
+  const byId = UUID_PATTERN.test(id);
+  const rowQuery = queryOne<
+    VideoSummaryRow & {
+      production_company: string | null;
+      has_audio_description: boolean;
+      trailer_available: boolean;
+      language_code: string | null;
+      sample_src: string | null;
+      watermark_enabled: boolean;
+      series_id: string | null;
+      series_title: string | null;
+      season_number: number | null;
+      episode_number: number | null;
+      next_episode: { id: string; title: string } | null;
+      uploaded: boolean;
+    }
+  >(
+    `select ${VIDEO_SUMMARY_COLUMNS},
+       v.production_company, v.has_audio_description, v.trailer_available,
+       v.language_code, v.sample_src, v.watermark_enabled,
+       v.series_id, s.title as series_title, v.season_number, v.episode_number,
+       case when v.series_id is not null and v.episode_number is not null then (
+         select json_build_object('id', n.id, 'title', n.title) from videos n
+         where n.series_id = v.series_id and n.status = 'published'
+           and (coalesce(n.season_number, 1), n.episode_number) > (coalesce(v.season_number, 1), v.episode_number)
+         order by coalesce(n.season_number, 1), n.episode_number limit 1
+       ) end as next_episode,
+       v.master_asset_path is not null as uploaded
+     from videos v
+     ${VIDEO_SUMMARY_JOINS}
+     left join series s on s.id = v.series_id
+     where ${byId ? "(v.id = $1::uuid or v.slug = $1::text)" : "v.slug = $1"} and v.status = 'published'`,
+    [id],
+  );
+  // Given an id, everything can be asked for at once; a slug has to be turned into one first.
+  const [found, early] = byId ? await Promise.all([rowQuery, loadVideoParts(id)]) : [await rowQuery, null];
+  if (!found) return null;
+  const row = found;
+
+  // row.id, not the raw `id` param — the param can be a slug (this query's own where
+  // clause deliberately accepts either), but every one of these child tables' video_id
+  // columns is a real uuid FK, so a slug string here throws "invalid input syntax for
+  // type uuid" rather than silently matching nothing. Never actually hit before this
+  // was first tested by looking a real video up by slug rather than by id.
+  const [credits, tagRows, categoryRows, subtitleRows, audioRows, qualityRows] = early ?? (await loadVideoParts(row.id));
 
   return {
     ...mapVideoSummary(row),
@@ -806,6 +869,8 @@ export async function getVideoById(id: string): Promise<VideoDetail | null> {
     seriesTitle: row.series_title,
     seasonNumber: row.season_number,
     episodeNumber: row.episode_number,
+    nextEpisode: row.next_episode ?? null,
+    uploaded: row.uploaded,
     credits: credits.map((c) => ({ role: c.role, name: c.name, character: c.character_name })),
     tags: tagRows.map((t) => t.tag),
     categoryIds: categoryRows.map((c) => c.category_id),

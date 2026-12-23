@@ -6,7 +6,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[background-color,border-color,color,transform,opacity,box-shadow] duration-200 disabled:pointer-events-none disabled:opacity-45 active:scale-[0.97] [&_svg]:shrink-0",
+  "nx-btn inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[background-color,border-color,color,transform,opacity,box-shadow] duration-200 disabled:pointer-events-none disabled:opacity-45 active:scale-[0.97] [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -64,9 +64,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       </>
     );
 
+    const look = { "data-variant": variant ?? "secondary", "data-size": size ?? "md" };
+
     if (href && !disabled) {
       return (
-        <Link href={href} className={classes}>
+        <Link href={href} className={classes} {...look}>
           {content}
         </Link>
       );
@@ -78,6 +80,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={classes}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
+        {...look}
         {...props}
       >
         {content}

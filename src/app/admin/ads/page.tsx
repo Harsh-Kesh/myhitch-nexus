@@ -2,7 +2,9 @@
 
 import {
   IconCheck,
+  IconCoin,
   IconEye,
+  IconPlayerPlay,
   IconShieldCheck,
   IconSpeakerphone,
   IconX,
@@ -68,20 +70,21 @@ export default function AdminAdsPage() {
         description="Approve campaigns before they deliver, and monitor what is running across the platform."
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             label="Awaiting approval"
             value={String(pending.length)}
             icon={<IconSpeakerphone />}
           />
-          <Stat label="Active campaigns" value={String(active.length)} />
+          <Stat icon={<IconPlayerPlay />} label="Active campaigns" value={String(active.length)} />
           <Stat
             label="Impressions delivered"
             value={compactNumber(platformImpressions)}
             icon={<IconEye />}
           />
           <Stat
+            icon={<IconCoin />}
             label="Advertiser spend"
             value={formatCurrency(platformSpend, "AUD", { compact: true })}
           />

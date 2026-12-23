@@ -25,7 +25,7 @@ export async function GET(
     if (!event) {
       return NextResponse.json({ error: "Stream not found." }, { status: 404 });
     }
-    if (!(await canAccessLiveEvent(event, account?.id ?? null))) {
+    if (!(await canAccessLiveEvent(event, account?.id ?? null, request.nextUrl.searchParams.get("profileId")))) {
       return NextResponse.json({ error: "You don't have access to this stream's polls." }, { status: 403 });
     }
   }
@@ -103,7 +103,7 @@ export async function POST(
       if (!event) {
         return NextResponse.json({ error: "Stream not found." }, { status: 404 });
       }
-      if (!(await canAccessLiveEvent(event, account.id))) {
+      if (!(await canAccessLiveEvent(event, account.id, request.nextUrl.searchParams.get("profileId")))) {
         return NextResponse.json(
           { error: "You don't have access to this stream's polls." },
           { status: 403 },

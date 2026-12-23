@@ -1,333 +1,69 @@
 import type { MetadataRoute } from "next";
-import { categories } from "@/lib/mock-api/data/categories";
-import { channels } from "@/lib/mock-api/data/channels";
-import { liveEvents } from "@/lib/mock-api/data/live";
-import { videos } from "@/lib/mock-api/data/videos";
+import { query } from "@/lib/server/db";
 import { SITE_URL } from "@/lib/utils";
 
-export const dynamic = "force-static";
+// Read again every hour, so a new title reaches search engines without a release.
+export const revalidate = 3600;
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = SITE_URL;
+type Entry = MetadataRoute.Sitemap[number];
 
+// Only pages anyone can open. Accounts, studios and admin all lead to sign-in, so listing
+// them would only send search engines to a page they can't read.
+const PAGES: Array<[path: string, changes: Entry["changeFrequency"], priority: number]> = [
+  ["/", "daily", 1],
+  ["/explore", "daily", 0.9],
+  ["/films", "daily", 0.9],
+  ["/live", "hourly", 0.9],
+  ["/entertainment", "daily", 0.8],
+  ["/creators", "daily", 0.8],
+  ["/commercial", "daily", 0.8],
+  ["/education", "daily", 0.8],
+  ["/news", "daily", 0.8],
+  ["/music", "daily", 0.8],
+  ["/podcasts", "daily", 0.8],
+  ["/plans", "monthly", 0.7],
+  ["/community-guidelines", "monthly", 0.3],
+  ["/terms", "monthly", 0.3],
+  ["/privacy", "monthly", 0.3],
+  ["/sitemap", "weekly", 0.3],
+];
+
+const url = (path: string) => `${SITE_URL}${path === "/" ? "/" : `${path}/`}`;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-
-  // Static core routes
-  const staticRoutes: MetadataRoute.Sitemap = [
-    {
-      url: `${baseUrl}/`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 1.0,
-    },
-    {
-      url: `${baseUrl}/explore`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/creators`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/films`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/commercial`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/entertainment`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/education`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/news`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/live`,
-      lastModified: now,
-      changeFrequency: "hourly",
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/search`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/sitemap`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.5,
-    },
-    // Auth routes
-    {
-      url: `${baseUrl}/auth/login`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/auth/register`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/switch-profile`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    // Account routes
-    {
-      url: `${baseUrl}/account/profile`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/downloads`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/history`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/watchlist`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/billing`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/subscriptions`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/notifications`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/account/settings`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.4,
-    },
-    // Studio routes
-    {
-      url: `${baseUrl}/studio/dashboard`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/studio/content`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/upload`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/live`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/playlists`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/analytics`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/comments`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/revenue`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/studio/channel-settings`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-    // Business routes
-    {
-      url: `${baseUrl}/business/channel`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/business/campaigns`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/business/campaigns/new`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/business/analytics`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/business/leads`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/business/product-links`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/business/billing`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/business/videos`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    // Admin routes
-    {
-      url: `${baseUrl}/admin`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/admin/content`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/admin/reviews`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/admin/users`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/admin/organisations`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.4,
-    },
-    {
-      url: `${baseUrl}/admin/audit-logs`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.3,
-    },
-  ];
-
-  // Dynamic Categories
-  const categoryRoutes: MetadataRoute.Sitemap = categories.map((cat) => ({
-    url: `${baseUrl}/category/${cat.slug}`,
+  const pages: Entry[] = PAGES.map(([path, changeFrequency, priority]) => ({
+    url: url(path),
     lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.8,
+    changeFrequency,
+    priority,
   }));
 
-  // Dynamic Channels
-  const channelRoutes: MetadataRoute.Sitemap = channels.map((ch) => ({
-    url: `${baseUrl}/channel/${ch.id}`,
-    lastModified: new Date(ch.joinedAt || now),
-    changeFrequency: "weekly",
-    priority: 0.8,
-  }));
-
-  // Dynamic Videos
-  const videoRoutes: MetadataRoute.Sitemap = videos.map((vid) => ({
-    url: `${baseUrl}/video/${vid.id}`,
-    lastModified: new Date(vid.publishedAt || now),
-    changeFrequency: "monthly",
-    priority: 0.9,
-  }));
-
-  // Dynamic Live Events
-  const liveRoutes: MetadataRoute.Sitemap = liveEvents.map((evt) => ({
-    url: `${baseUrl}/live/${evt.id}`,
-    lastModified: new Date(evt.scheduledStart || now),
-    changeFrequency: "hourly",
-    priority: evt.status === "live" ? 1.0 : 0.7,
-  }));
-
-  return [
-    ...staticRoutes,
-    ...categoryRoutes,
-    ...channelRoutes,
-    ...videoRoutes,
-    ...liveRoutes,
-  ];
+  try {
+    const [videos, channels, categories] = await Promise.all([
+      query<{ id: string; at: Date | null }>(
+        `select id, published_at as at from videos where status = 'published'
+         order by published_at desc nulls last limit 20000`,
+      ),
+      query<{ id: string }>(
+        `select distinct channel_id as id from videos where status = 'published' limit 5000`,
+      ),
+      query<{ slug: string }>(`select slug from categories order by slug limit 1000`),
+    ]);
+    return [
+      ...pages,
+      ...categories.map<Entry>((c) => ({ url: url(`/category/${c.slug}`), changeFrequency: "weekly", priority: 0.6 })),
+      ...channels.map<Entry>((c) => ({ url: url(`/channel/${c.id}`), changeFrequency: "weekly", priority: 0.6 })),
+      ...videos.map<Entry>((v) => ({
+        url: url(`/video/${v.id}`),
+        lastModified: v.at ?? undefined,
+        changeFrequency: "weekly",
+        priority: 0.7,
+      })),
+    ];
+  } catch (err) {
+    // A build without a database still gets a valid sitemap; the next hour fills it in.
+    console.error("sitemap: could not read the catalogue", err);
+    return pages;
+  }
 }

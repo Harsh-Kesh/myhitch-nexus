@@ -114,7 +114,7 @@ export function ReviewClient({
   const handleSubmitDecision = async (status: "approved" | "changes_requested") => {
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/review/${token}`, {
+      const res = await fetch(`/api/review/${token}/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

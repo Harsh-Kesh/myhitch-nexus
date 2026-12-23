@@ -111,7 +111,7 @@ export default function MagazineArticleEditorPage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         {article.status === "changes_requested" && article.reviewerNotes ? (
           <Card className="border-warning/30 bg-warning/5">
             <CardBody>

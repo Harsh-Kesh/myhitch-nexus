@@ -3,6 +3,7 @@
 import {
   IconAlertTriangle,
   IconBroadcast,
+  IconCalendar,
   IconEye,
   IconMessageOff,
   IconPlayerStop,
@@ -57,7 +58,7 @@ export default function AdminLivePage() {
   const qc = useQueryClient();
   const interventionMut = useMutation({
     mutationFn: async (vars: { id: string, action: string, reason: string }) => {
-      const res = await fetch(`/api/admin/live/${vars.id}/intervention`, {
+      const res = await fetch(`/api/admin/live/${vars.id}/intervention/`, {
         method: "POST",
         body: JSON.stringify({ action: vars.action, reason: vars.reason })
       });
@@ -93,7 +94,7 @@ export default function AdminLivePage() {
         description="Streams currently on air, what is scheduled, and any incidents that need platform intervention."
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="On air now" value={String(live.length)} icon={<IconBroadcast />} />
           <Stat
@@ -101,7 +102,7 @@ export default function AdminLivePage() {
             value={compactNumber(totalViewers)}
             icon={<IconUsers />}
           />
-          <Stat label="Scheduled" value={String(upcoming.length)} />
+          <Stat icon={<IconCalendar />} label="Scheduled" value={String(upcoming.length)} />
           <Stat
             label="Open incidents"
             value={String(openIncidents.length)}

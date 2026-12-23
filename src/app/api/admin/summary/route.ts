@@ -15,11 +15,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   }
 
-  const [queueCounts, copyrightClaims, trend, usersRows, revenue] = await Promise.all([
+  const [queueCounts, copyrightClaims, trend, [totals], revenue] = await Promise.all([
     getOpenQueueCounts(),
     countOpenCopyrightCases(),
     getModerationTrend(30),
-    query<{ count: string }>(`select count(*) as count from accounts`),
+    query<{ users: string; campaigns: string; live: string }>(
+      `select (select count(*) from accounts) as users,
+         (select count(*) from campaigns where status = 'pending') as campaigns,
+         (select count(*) from live_events where status = 'live') as live`,
+    ),
     getPlatformRevenueSummary(),
   ]);
 
@@ -29,13 +33,9 @@ export async function GET(request: NextRequest) {
     copyrightClaims,
     liveIncidents: queueCounts.liveIncidents,
     verificationQueue: queueCounts.verificationQueue,
-    // Advertising and live streaming are still mock-only end to end (no real campaigns/
-    // live_events table exists yet) — nothing real to count, so these stay 0 rather than
-    // borrowing numbers from the in-memory mock store, which wouldn't mean anything for a
-    // real admin account anyway.
-    campaignsAwaitingApproval: 0,
-    activeLiveEvents: 0,
-    totalUsers: Number(usersRows[0]?.count ?? 0),
+    campaignsAwaitingApproval: Number(totals?.campaigns ?? 0),
+    activeLiveEvents: Number(totals?.live ?? 0),
+    totalUsers: Number(totals?.users ?? 0),
     revenue30d: { amount: revenue.commission30dMinor, currency: revenue.currency },
     payoutsDue: { amount: revenue.payoutsDueMinor, currency: revenue.currency },
     trend,

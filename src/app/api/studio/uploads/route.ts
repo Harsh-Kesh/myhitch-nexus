@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
         );
       case "too_large":
         return NextResponse.json(
-          { error: `File is too large for this preview build (max ${Math.round(result.maxBytes / (1024 * 1024))}MB).` },
+          { error: `File is too large (max ${Math.round(result.maxBytes / (1024 * 1024))}MB).` },
           { status: 400 },
         );
       case "success":

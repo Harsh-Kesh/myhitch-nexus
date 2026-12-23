@@ -9,16 +9,19 @@
 // video gets a real row with real metadata/rights/pricing, but
 // `processing_status = 'awaiting_transcode'` until a real stream exists; the player
 // (video-player.tsx) shows an honest "still processing" state for exactly that
-// combination rather than attempting fake playback. Suggested-frame thumbnails
+// combination rather than attempting fake playback. Since 2026-12-23 the
+// uploaded file itself plays in the meantime (api/videos/[id]/stream), at its one quality. Suggested-frame thumbnails
 // (generateSuggestedThumbnails below) became real on 2026-09-17, once ffprobe/ffmpeg
 // were already wired up for upload validation.
 import "server-only";
 import { query, queryOne, withTransaction } from "./db";
-import { createMasterUploadUrl, masterAssetExists, uploadThumbnail, MAX_MASTER_UPLOAD_BYTES } from "./storage";
+import { createMasterUploadUrl, masterAssetExists, removeMaster, uploadThumbnail, MAX_MASTER_UPLOAD_BYTES } from "./storage";
 import { probeMasterAsset } from "./videoValidation";
 import { scanMasterAssetForMalware } from "./malwareScan";
 import { generateSuggestedThumbnails as generateFrames, type ThumbnailSuggestion } from "./thumbnailSuggestions";
 import { seriesBelongsToChannel } from "./series";
+import { recordAudit } from "./moderation";
+import { catalogueMemory } from "./catalogueFreshness";
 import { syncVideoSearchIndex } from "./typesense";
 import { pickGradient } from "../utils";
 
@@ -379,6 +382,49 @@ export async function updateVideoStatus(
   return { outcome: "success", status };
 }
 
+export type DeleteVideoResult =
+  | { outcome: "success" }
+  | { outcome: "not_channel_member" }
+  | { outcome: "not_found" }
+  | { outcome: "must_keep" };
+
+/** Deletes a video for good, with its comments, ratings and original file. One that has been bought,
+ * advertised on, sold through the hub or named in a copyright case stays: those records have to keep
+ * pointing at something, so it can only be archived. */
+export async function deleteVideo(account: { id: string; fullName: string }, videoId: string): Promise<DeleteVideoResult> {
+  const video = await queryOne<{ channel_id: string; title: string; kind: "video" | "audio"; master_asset_path: string | null; keep: boolean }>(
+    `select v.channel_id, v.title, v.kind, v.master_asset_path,
+       (exists (select 1 from entitlements e where e.video_id = v.id)
+        or exists (select 1 from hub_wallet_orders h where h.video_id = v.id)
+        or exists (select 1 from ad_impressions i where i.video_id = v.id)
+        or exists (select 1 from copyright_cases c where c.video_id = v.id)) as keep
+     from videos v where v.id = $1`,
+    [videoId],
+  );
+  if (!video) return { outcome: "not_found" };
+  if (!(await isChannelMember(account.id, video.channel_id))) return { outcome: "not_channel_member" };
+  if (video.keep) return { outcome: "must_keep" };
+
+  await query(`delete from moderation_queue where kind = 'content' and target_id = $1 and status = 'open'`, [videoId]);
+  await query(`delete from videos where id = $1`, [videoId]);
+  await syncVideoSearchIndex(videoId);
+  if (video.master_asset_path) {
+    // The video is already gone for everyone; a file left behind only costs storage.
+    await removeMaster(video.master_asset_path, video.kind).catch((err) => console.error(`Couldn't remove the file of deleted video ${videoId}`, err));
+  }
+  await recordAudit({
+    actorAccountId: account.id,
+    actorName: account.fullName,
+    actorRole: "creator",
+    action: "video.deleted",
+    targetType: "content",
+    targetId: videoId,
+    reason: `Deleted "${video.title}" from Studio.`,
+    severity: "notice",
+  });
+  return { outcome: "success" };
+}
+
 export interface UpdateVideoDetailsInput {
   title?: string;
   description?: string;
@@ -555,13 +601,29 @@ export async function updateVideoDetails(
   return { outcome: "success" };
 }
 
+/** Video pages, Studio and the home page all ask for this before they read; one look every
+ * few seconds serves them all. Scheduling a video clears it (catalogueFreshness.ts). */
+const SCHEDULE_CHECK_MS = 5_000;
+
 /** Flips any video whose scheduled_for has arrived to published — a pull-based
  * activation run on read (see catalogue.ts's getChannelVideos()/getVideoById()) rather
  * than a cron worker, since no job-scheduling infrastructure exists yet and this is
  * correct at the read-heavy scale this app runs at today: a single cheap, indexed
  * UPDATE, never a wasted one (the WHERE clause matches nothing outside the exact window
  * a scheduled video needs it). */
-export async function activateScheduledVideos(): Promise<void> {
+export function activateScheduledVideos(): Promise<void> {
+  const memory = catalogueMemory();
+  const last = memory.scheduleCheck;
+  if (last && Date.now() - last.at < SCHEDULE_CHECK_MS) return last.done;
+  const check = { done: publishDueVideos(), at: Date.now() };
+  memory.scheduleCheck = check;
+  check.done.catch(() => {
+    if (memory.scheduleCheck === check) memory.scheduleCheck = null;
+  });
+  return check.done;
+}
+
+async function publishDueVideos(): Promise<void> {
   const rows = await query<{ id: string }>(
     `update videos set status = 'published', published_at = coalesce(published_at, now())
      where status = 'scheduled' and scheduled_for is not null and scheduled_for <= now()

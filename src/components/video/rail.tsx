@@ -66,16 +66,28 @@ export function useHorizontalScroller(itemCount: number) {
     const element = scrollerRef.current;
     if (!element) return;
     element.scrollLeft = 0;
-    updateScrollState();
 
+    // Told about each drift by the browser rather than asking every frame: asking makes it
+    // work out the whole page again, for every rail, while the page is still starting.
+    let mine = false;
     const deadline = performance.now() + 600;
-    let frame = requestAnimationFrame(function reassert() {
-      const el = scrollerRef.current;
-      if (!el || performance.now() > deadline) return;
-      if (el.scrollLeft !== 0) el.scrollLeft = 0;
-      frame = requestAnimationFrame(reassert);
-    });
-    return () => cancelAnimationFrame(frame);
+    const hold = () => {
+      if (performance.now() > deadline || mine) return;
+      mine = true;
+      element.scrollLeft = 0;
+      mine = false;
+    };
+    const letGo = () => element.removeEventListener("scroll", hold);
+    element.addEventListener("scroll", hold, { passive: true });
+    // Someone moving the rail themselves always wins.
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const gesture of gestures) element.addEventListener(gesture, letGo, { passive: true, once: true });
+    const frame = requestAnimationFrame(updateScrollState);
+    return () => {
+      cancelAnimationFrame(frame);
+      letGo();
+      for (const gesture of gestures) element.removeEventListener(gesture, letGo);
+    };
   }, [updateScrollState, itemCount]);
 
   React.useEffect(() => {

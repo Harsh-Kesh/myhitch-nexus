@@ -8,6 +8,7 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { EmptyState, TableSkeleton } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
 import { looksLikeRealId } from "@/lib/mock-api";
+import { csvSection, downloadCsv } from "@/lib/csv";
 import { videoById } from "@/lib/mock-api/data/videos";
 import { useCurrentUser, usePurchases } from "@/lib/mock-api/hooks";
 import type { PurchaseRecord } from "@/lib/mock-api/types";
@@ -162,11 +163,23 @@ export default function BillingPage() {
         <Button
           variant="secondary"
           size="sm"
+          disabled={purchases.length === 0}
           onClick={() =>
-            toast({
-              title: "CSV export isn't built yet",
-              tone: "info",
-            })
+            downloadCsv(`nexus-billing-${new Date().toISOString().slice(0, 10)}.csv`, [
+              csvSection(
+                "Billing history",
+                ["Date", "Title", "Type", "Amount", "Currency", "Status", "Invoice"],
+                purchases.map((row) => [
+                  row.purchasedAt,
+                  row.videoTitle ?? row.videoId ?? "",
+                  KIND_LABELS[row.kind],
+                  (row.price.amount / 100).toFixed(2),
+                  row.price.currency,
+                  row.status,
+                  row.invoiceNumber,
+                ]),
+              ),
+            ])
           }
         >
           <IconDownload />
@@ -183,7 +196,7 @@ export default function BillingPage() {
 
       <p className="text-xs leading-relaxed text-fg-subtle">
         {isRealAccount
-          ? "Real payments via Stripe Checkout. Refund processing isn't built yet — contact support for a refund."
+          ? "Payments are handled by Stripe. To ask for a refund, contact support."
           : "Payments are mocked. No payment gateway, settlement or refund processing exists anywhere in this build."}
       </p>
     </div>

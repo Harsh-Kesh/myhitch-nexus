@@ -14,7 +14,7 @@ async function requireOrg(request: NextRequest): Promise<{ orgId: string } | { e
     return { error: NextResponse.json({ error: "Business plan required." }, { status: 403 }) };
   }
   try {
-    return { orgId: await resolveOrgIdForAccount(account.id) };
+    return { orgId: resolveOrgIdForAccount(account) };
   } catch (err) {
     if (err instanceof NoOrganizationError) {
       return { error: NextResponse.json({ error: "You aren't a member of any organization." }, { status: 403 }) };

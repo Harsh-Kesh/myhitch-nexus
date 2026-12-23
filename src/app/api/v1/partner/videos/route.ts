@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
     thumbnailUrl: r.thumbnail_url,
     category: r.content_type,
     publishedAt: r.published_at,
-    playbackUrl: `${SITE_URL}/watch/${r.id}`,
+    playbackUrl: `${SITE_URL}/video/${r.id}`,
     embedUrl: `${SITE_URL}/embed/${r.id}`,
   }));
 
@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
         thumbnailUrl: videoRow.thumbnail_url,
         category: videoRow.content_type,
         publishedAt: videoRow.published_at,
-        playbackUrl: `${SITE_URL}/watch/${videoRow.id}`,
+        playbackUrl: `${SITE_URL}/video/${videoRow.id}`,
         embedUrl: `${SITE_URL}/embed/${videoRow.id}`,
       },
     },

@@ -77,7 +77,7 @@ export default function StudioMagazinePage() {
         }
       />
 
-      <PageBody className="space-y-4">
+      <PageBody>
         {isLoading ? null : articles.length === 0 ? (
           <EmptyState
             icon={<IconNews />}

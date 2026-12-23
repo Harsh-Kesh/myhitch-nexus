@@ -4,6 +4,7 @@ import { ageRatingLabel } from "@/lib/age-rating";
 import {
   IconAlertTriangle,
   IconClock,
+  IconLoader2,
   IconLock,
   IconPlayerPlayFilled,
   IconRotateClockwise,
@@ -16,6 +17,7 @@ import { Badge, LiveBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSaveWatchProgress, useCurrentUser } from "@/lib/mock-api/hooks";
 import type { Entitlement, Video } from "@/lib/mock-api/types";
+import { usePlaybackPreference } from "@/lib/playback-preferences";
 import { cn, formatCurrency, formatDuration } from "@/lib/utils";
 import { AdOverlay } from "./ad-overlay";
 import { AdPreroll } from "./ad-preroll";
@@ -31,8 +33,16 @@ export interface VideoPlayerProps {
   /** Live pages hide the scrubber affordances that imply seeking a VOD. */
   live?: boolean;
   offlineMediaUrl?: string | null;
+  /** The link an uploaded title plays from, once it has been asked for. */
+  media?: { url: string | null; pending: boolean; failed: boolean; renew: () => void };
+  /** Start straight away, for someone the previous episode brought here. */
+  autoStart?: boolean;
+  onNextEpisode?: (id: string) => void;
   className?: string;
 }
+
+/** How long the next episode waits before it starts by itself. */
+const NEXT_EPISODE_SECONDS = 8;
 
 export function VideoPlayer({
   video,
@@ -42,6 +52,9 @@ export function VideoPlayer({
   onCommerceClick,
   live,
   offlineMediaUrl,
+  media,
+  autoStart,
+  onNextEpisode,
   className,
 }: VideoPlayerProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -60,6 +73,11 @@ export function VideoPlayer({
   const [postRollGate, setPostRollGate] = React.useState(false);
   const postRollShownRef = React.useRef(false);
   const [limitReached, setLimitReached] = React.useState(false);
+  const [autoplayNext] = usePlaybackPreference("autoplayNext");
+  const [dataSaver] = usePlaybackPreference("dataSaver");
+  const [nextIn, setNextIn] = React.useState<number | null>(null);
+  const nextOfferedRef = React.useRef(false);
+  const autoStartedRef = React.useRef(false);
   const [fullscreen, setFullscreen] = React.useState(false);
   const [pip, setPip] = React.useState(false);
   const [castNotice, setCastNotice] = React.useState(false);
@@ -74,12 +92,17 @@ export function VideoPlayer({
   );
 
   const previewLimit =
-    !entitlement.granted && entitlement.reason === "preview"
+    !entitlement.granted && entitlement.reason === "preview" && !video.uploaded
       ? (entitlement.previewSeconds ?? 120)
       : undefined;
 
+  const source = offlineMediaUrl || media?.url || video.sampleSrc || undefined;
+
   const [state, controls] = usePlayback({
     videoRef,
+    hasFile: Boolean(source),
+    filePending: media?.pending,
+    uploaded: Boolean(media?.url) && !offlineMediaUrl,
     duration: video.durationSeconds,
     startAt: showResume ? 0 : resumeAt,
     limitSeconds: previewLimit,
@@ -115,13 +138,13 @@ export function VideoPlayer({
       started &&
       state.playing &&
       video.durationSeconds >= 60 &&
-      state.currentTime >= video.durationSeconds / 2
+      state.currentTime >= state.duration / 2
     ) {
       midRollShownRef.current = true;
       controls.pause();
       setMidRollGate(true);
     }
-  }, [started, state.playing, state.currentTime, video.durationSeconds, controls, offlineMediaUrl]);
+  }, [started, state.playing, state.currentTime, state.duration, video.durationSeconds, controls, offlineMediaUrl]);
 
   // Post-roll ad delivery (FR-6.8.2): triggers when video reaches completion for videos >= 30s
   React.useEffect(() => {
@@ -130,12 +153,53 @@ export function VideoPlayer({
       !offlineMediaUrl &&
       started &&
       video.durationSeconds >= 30 &&
-      state.currentTime >= video.durationSeconds
+      state.duration > 0 &&
+      state.currentTime >= state.duration - 0.25
     ) {
       postRollShownRef.current = true;
       setPostRollGate(true);
     }
-  }, [started, state.currentTime, video.durationSeconds, offlineMediaUrl]);
+  }, [started, state.currentTime, state.duration, video.durationSeconds, offlineMediaUrl]);
+
+  const cannotPlay = state.failed || Boolean(media?.failed && !source);
+  const next = onNextEpisode ? video.nextEpisode : null;
+  const finished =
+    started &&
+    !state.playing &&
+    !limitReached &&
+    !postRollGate &&
+    state.duration > 0 &&
+    state.currentTime >= state.duration - 0.5;
+
+  // Waits a moment before offering, so an advert after the video gets to open first.
+  React.useEffect(() => {
+    if (!finished || !next || !autoplayNext || nextOfferedRef.current) return;
+    const timer = window.setTimeout(() => {
+      nextOfferedRef.current = true;
+      setNextIn(NEXT_EPISODE_SECONDS);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [finished, next, autoplayNext]);
+
+  React.useEffect(() => {
+    if (nextIn === null || !next) return;
+    if (nextIn <= 0) {
+      onNextEpisode?.(next.id);
+      return;
+    }
+    const timer = window.setTimeout(() => setNextIn((seconds) => (seconds === null ? null : seconds - 1)), 1_000);
+    return () => window.clearTimeout(timer);
+  }, [nextIn, next, onNextEpisode]);
+
+  React.useEffect(() => {
+    if (!autoStart || autoStartedRef.current || (!entitlement.granted && previewLimit === undefined)) return;
+    autoStartedRef.current = true;
+    setShowResume(false);
+    setStarted(true);
+    beginPlayback();
+    // Once, when the page arrives from the previous episode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, entitlement.granted]);
 
   /* --------------------------- Fullscreen / PiP -------------------------- */
 
@@ -157,7 +221,15 @@ export function VideoPlayer({
     }
   };
 
-  const togglePip = () => setPip((current) => !current);
+  const togglePip = () => {
+    const element = videoRef.current;
+    if (!element || state.simulated || !document.pictureInPictureEnabled) {
+      setPip((current) => !current);
+      return;
+    }
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+    else element.requestPictureInPicture().catch(() => {});
+  };
 
   const handleCast = () => {
     setCastNotice(true);
@@ -233,11 +305,10 @@ export function VideoPlayer({
 
   /* ------------------------------- Blocked ------------------------------- */
 
-  // A real upload with no playable stream yet — real video transcoding is still
-  // blocked on a Mux account (docs/DEVELOPMENT-PLAN.md's P2 entry). Checked before
+  // Waiting for a conversion and with no file to play in the meantime. Checked before
   // entitlement/paywall states since there is genuinely nothing to play regardless of
   // what the viewer is entitled to.
-  if (video.processingStatus === "awaiting_transcode") {
+  if (video.processingStatus === "awaiting_transcode" && !video.uploaded) {
     return (
       <BlockedSurface
         video={video}
@@ -411,13 +482,15 @@ export function VideoPlayer({
 
       <video
         ref={videoRef}
-        className="absolute inset-0 size-full object-contain"
+        className={cn(
+          "absolute inset-0 size-full object-contain",
+          // The artwork stays up until there is something to watch: the first frame of most
+          // videos is black.
+          state.simulated || (!started && !state.playing && state.currentTime === 0) ? "opacity-0" : "bg-black",
+        )}
         playsInline
-        preload="metadata"
-        poster=""
-        // A local sample if one is present; the engine falls back cleanly when
-        // it is not. No streaming manifest or DRM licence server is involved.
-        src={offlineMediaUrl || video.sampleSrc}
+        preload={dataSaver ? "none" : "metadata"}
+        src={source}
         onClick={controls.toggle}
       />
 
@@ -455,13 +528,20 @@ export function VideoPlayer({
       {state.simulated ? (
         <div className="pointer-events-none absolute right-3 top-3">
           <Badge tone="outline" size="sm" className="bg-black/55 backdrop-blur-sm">
-            Simulated playback — no media file
+            Demo title, no video file
           </Badge>
         </div>
       ) : null}
 
+      {state.playing && !state.simulated && (state.buffering || media?.pending) ? (
+        <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <IconLoader2 className="size-12 animate-spin text-white/90" />
+          <span className="sr-only">Loading</span>
+        </div>
+      ) : null}
+
       {/* Subtitle rendering */}
-      {activeSubtitle && subtitle !== "off" && state.playing ? (
+      {state.simulated && activeSubtitle && subtitle !== "off" && state.playing ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center px-8">
           <p className="max-w-2xl rounded bg-black/70 px-3 py-1.5 text-center text-sm leading-snug text-white sm:text-base">
             {sampleCaption(state.currentTime, activeSubtitle.language)}
@@ -538,7 +618,7 @@ export function VideoPlayer({
       {castNotice ? (
         <div className="absolute inset-x-0 top-3 flex justify-center">
           <Badge tone="outline" className="bg-black/80 backdrop-blur-sm">
-            Cast is a UI demonstration — no devices are discovered
+            Casting to a TV isn&rsquo;t available yet
           </Badge>
         </div>
       ) : null}
@@ -577,7 +657,7 @@ export function VideoPlayer({
       ) : null}
 
       {/* Big centre play button before first interaction */}
-      {!state.playing && !limitReached && !showResume && !adGate && !midRollGate && !postRollGate ? (
+      {!state.playing && !limitReached && !showResume && !adGate && !midRollGate && !postRollGate && nextIn === null && !cannotPlay ? (
         <button
           type="button"
           onClick={() => {
@@ -591,6 +671,46 @@ export function VideoPlayer({
             <IconPlayerPlayFilled className="size-7 translate-x-0.5 sm:size-9" />
           </span>
         </button>
+      ) : null}
+
+      {cannotPlay ? (
+        <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/85 px-6 text-center backdrop-blur-sm">
+          <IconAlertTriangle className="size-8 text-warning" />
+          <p className="font-display text-lg font-semibold text-white">This video won&rsquo;t play</p>
+          <p className="max-w-sm text-sm text-white/70">
+            Check your connection and try again. If it still won&rsquo;t start, this browser
+            can&rsquo;t play the kind of file it was uploaded as.
+          </p>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              media?.renew();
+              videoRef.current?.load();
+            }}
+          >
+            <IconRotateClockwise />
+            Try again
+          </Button>
+        </div>
+      ) : null}
+
+      {nextIn !== null && next ? (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/85 px-6 text-center backdrop-blur-sm">
+          <p className="text-sm text-white/70" aria-live="polite">
+            Next episode in {nextIn} {nextIn === 1 ? "second" : "seconds"}
+          </p>
+          <p className="max-w-md font-display text-lg font-semibold text-white sm:text-xl">{next.title}</p>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            <Button variant="primary" size="sm" onClick={() => onNextEpisode?.(next.id)}>
+              <IconPlayerPlayFilled />
+              Play now
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setNextIn(null)}>
+              Not now
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       {/* Chrome */}
@@ -617,7 +737,9 @@ export function VideoPlayer({
           state={state}
           controls={controls}
           qualities={video.qualities}
-          subtitles={video.subtitles}
+          // Uploads carry the languages they come in but no caption file yet, so there is
+          // nothing to switch on.
+          subtitles={state.simulated ? video.subtitles : []}
           audioTracks={video.audioTracks}
           quality={quality === "auto" ? "auto" : (activeQuality?.id ?? "auto")}
           onQualityChange={setQuality}
@@ -716,6 +838,8 @@ export function PaywallSurface({
   onPurchase?: () => void;
   className?: string;
 }) {
+  // An upload is one whole file, so there is no shorter piece of it to hand out first.
+  const previewSeconds = video.uploaded ? undefined : entitlement.previewSeconds;
   return (
     <div
       data-surface="cinema"
@@ -744,8 +868,8 @@ export function PaywallSurface({
             Unlock to watch in full
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-white/80">
-            {entitlement.previewSeconds
-              ? `A ${formatDuration(entitlement.previewSeconds)} preview is available before you decide.`
+            {previewSeconds
+              ? `A ${formatDuration(previewSeconds)} preview is available before you decide.`
               : "It plays as soon as you have a Premium or Family plan."}
           </p>
         </div>
@@ -756,10 +880,10 @@ export function PaywallSurface({
           </Button>
         </div>
 
-        {entitlement.previewSeconds ? (
+        {previewSeconds ? (
           <Button variant="ghost" size="sm" onClick={onPreview}>
             <IconPlayerPlayFilled />
-            Watch the {formatDuration(entitlement.previewSeconds)} preview
+            Watch the {formatDuration(previewSeconds)} preview
           </Button>
         ) : null}
       </div>

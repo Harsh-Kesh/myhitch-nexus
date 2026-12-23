@@ -1,7 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { IconCoin, IconDownload, IconWallet } from "@tabler/icons-react";
+import {
+  IconCalendar,
+  IconClock,
+  IconCoin,
+  IconDownload,
+  IconWallet,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Cell,
@@ -71,7 +77,7 @@ function useCreatorTips(channelId: string) {
   return useQuery({
     queryKey: ["creator-tips", channelId],
     queryFn: async (): Promise<CreatorTipsSummary> => {
-      const res = await fetch(`/api/studio/tips?channelId=${encodeURIComponent(channelId)}`);
+      const res = await fetch(`/api/studio/tips/?channelId=${encodeURIComponent(channelId)}`);
       if (!res.ok) return { totalTipsCount: 0, totalTipsCents: 0, activePatronsCount: 0, recentTips: [] };
       return res.json();
     },
@@ -216,7 +222,7 @@ export default function StudioRevenuePage() {
         title="Revenue"
         description={
           isRealChannel
-            ? "Real revenue from legacy per-video purchases and rentals, net of platform commission. Per-channel revenue share from subscriptions, MYHitch Connect sponsorships, and MYHitch Pass live ticketing is summarized below."
+            ? "What your channel has earned, after MYHitch's commission."
             : "Earnings, commission and payouts. Revenue streams include Ad Revenue Share, Sponsorships (MYHitch Connect), and Live Tickets & Pay-Per-View (MYHitch Pass)."
         }
         actions={
@@ -251,7 +257,7 @@ export default function StudioRevenuePage() {
         }
       />
 
-      <PageBody className="space-y-6">
+      <PageBody>
         {/* Role Scoped Permission Banner */}
         {user && user.channelId !== channelId && (
           <div className="rounded-lg border border-info/30 bg-info/5 p-4 flex items-center justify-between gap-3">
@@ -304,15 +310,16 @@ export default function StudioRevenuePage() {
                 hint={
                   isRealChannel
                     ? payout?.payoutsEnabled
-                      ? "No commission deducted yet"
+                      ? "After MYHitch's commission"
                       : "Connect a bank account to withdraw"
                     : `Next payout ${formatDate(data.nextPayoutDate)}`
                 }
               />
               <Stat
+                icon={<IconClock />}
                 label="Pending clearance"
                 value={isRealChannel ? "—" : formatCurrency(data.pending)}
-                hint={isRealChannel ? "No holding period is enforced yet" : "Held 30 days"}
+                hint={isRealChannel ? "Nothing is held back" : "Held 30 days"}
               />
               <Stat
                 label="Lifetime earnings"
@@ -320,6 +327,7 @@ export default function StudioRevenuePage() {
                 icon={<IconCoin />}
               />
               <Stat
+                icon={<IconCalendar />}
                 label="This month"
                 value={formatCurrency(
                   data.transactions
@@ -434,9 +442,8 @@ export default function StudioRevenuePage() {
                           </ul>
                         ) : null}
                         <p className="rounded border border-border bg-surface-2 p-3 text-xs leading-relaxed text-fg-subtle">
-                          No commission is deducted yet (still unconfigured — see Settings
-                          → Commissions) and no holding period is enforced, so this is
-                          gross revenue, paid out on request.
+                          MYHitch&rsquo;s commission has already been taken off this amount.
+                          You&rsquo;re paid when you ask, with nothing held back.
                         </p>
                       </>
                     ) : payout.connected ? (
@@ -457,7 +464,7 @@ export default function StudioRevenuePage() {
                     ) : (
                       <>
                         <p className="text-sm text-fg-muted">
-                          Connect a bank account through Stripe to withdraw your real
+                          Connect a bank account through Stripe to withdraw your
                           earnings. MYHitch Nexus never collects or stores your bank
                           details itself.
                         </p>

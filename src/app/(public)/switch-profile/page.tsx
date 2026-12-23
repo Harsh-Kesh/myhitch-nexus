@@ -181,7 +181,7 @@ export default function SwitchProfilePage() {
 
     if (isRealAccount) {
       try {
-        const res = await fetch("/api/account/profiles", {
+        const res = await fetch("/api/account/profiles/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -261,7 +261,7 @@ export default function SwitchProfilePage() {
 
     if (isRealAccount) {
       try {
-        const res = await fetch(`/api/account/profiles/${editProfile.id}`, {
+        const res = await fetch(`/api/account/profiles/${editProfile.id}/`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -322,7 +322,7 @@ export default function SwitchProfilePage() {
 
     if (isRealAccount) {
       try {
-        const res = await fetch(`/api/account/profiles/${profileId}`, { method: "DELETE" });
+        const res = await fetch(`/api/account/profiles/${profileId}/`, { method: "DELETE" });
         if (!res.ok) {
           const err = await res.json();
           throw new Error(err.error || "Failed to delete profile");
@@ -439,6 +439,7 @@ export default function SwitchProfilePage() {
                 <button
                   type="button"
                   onClick={handleAddProfileClick}
+                  aria-label="Add profile"
                   className="group/add flex size-28 sm:size-32 md:size-36 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-surface-2/40 text-fg-subtle transition-all duration-200 hover:border-accent hover:bg-surface-2 hover:text-fg hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {!hasFamilyPlan && profiles.length >= 1 ? (
@@ -557,6 +558,8 @@ export default function SwitchProfilePage() {
                     key={idx}
                     type="button"
                     onClick={() => setNewGradientIdx(idx)}
+                    aria-label={`Colour ${idx + 1}`}
+                    aria-pressed={newGradientIdx === idx}
                     style={{ background: avatarBackground(g) }}
                     className={cn(
                       "size-10 rounded-full transition-transform",
@@ -629,6 +632,8 @@ export default function SwitchProfilePage() {
                     key={idx}
                     type="button"
                     onClick={() => setEditGradientIdx(idx)}
+                    aria-label={`Colour ${idx + 1}`}
+                    aria-pressed={editGradientIdx === idx}
                     style={{ background: avatarBackground(g) }}
                     className={cn(
                       "size-10 rounded-full transition-transform",

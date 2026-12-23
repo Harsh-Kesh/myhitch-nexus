@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { ASK_WHO } from "@/lib/early-data";
 import { SITE_URL } from "@/lib/utils";
 import { Providers } from "./providers";
 
@@ -36,6 +37,8 @@ export default function RootLayout({
   return (
     <html lang="en-GB" data-theme="dark" suppressHydrationWarning>
       <head>
+        {/* Uploaded pictures and videos live here, and the first of them is needed at once. */}
+        {process.env.NEXT_PUBLIC_SUPABASE_URL ? <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} /> : null}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -48,6 +51,7 @@ export default function RootLayout({
             `,
           }}
         />
+        <script dangerouslySetInnerHTML={{ __html: ASK_WHO }} />
       </head>
       <body className="min-h-dvh antialiased">
         <a

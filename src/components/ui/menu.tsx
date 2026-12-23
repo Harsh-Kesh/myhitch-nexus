@@ -20,6 +20,7 @@ interface MenuPosition {
   bottom?: number;
   left?: number;
   right?: number;
+  maxHeight: number;
 }
 
 /**
@@ -58,17 +59,18 @@ export function Menu({
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const gap = 8; // mt-2/mb-2's 0.5rem, matched here since spacing is now inline style too
-    setPosition(
-      side === "bottom"
-        ? {
-            top: rect.bottom + gap,
-            ...(align === "end" ? { right: window.innerWidth - rect.right } : { left: rect.left }),
-          }
-        : {
-            bottom: window.innerHeight - rect.top + gap,
-            ...(align === "end" ? { right: window.innerWidth - rect.right } : { left: rect.left }),
-          },
-    );
+    const edge = 12;
+    // Opens on the other side when it doesn't fit on the asked one and there's more room over
+    // there, and never past the edge of the window: whatever is left over scrolls inside it.
+    const below = window.innerHeight - rect.bottom - gap - edge;
+    const above = rect.top - gap - edge;
+    const height = panelRef.current?.scrollHeight ?? 0;
+    const down = side === "bottom" ? height <= below || below >= above : height > above && below > above;
+    setPosition({
+      ...(down ? { top: rect.bottom + gap } : { bottom: window.innerHeight - rect.top + gap }),
+      ...(align === "end" ? { right: window.innerWidth - rect.right } : { left: rect.left }),
+      maxHeight: Math.max(down ? below : above, 120),
+    });
   }, [open, side, align]);
 
   React.useEffect(() => {
@@ -85,7 +87,14 @@ export function Menu({
     // Closes rather than re-tracking position on scroll/resize — simpler than
     // live-repositioning, and correct here since nothing this menu is attached to
     // needs to stay open while its own scroll container moves.
-    const onViewportChange = () => setOpen(false);
+    const from = containerRef.current?.getBoundingClientRect();
+    const onViewportChange = () => {
+      // Only when its button has gone somewhere else. Scrolling inside a long menu doesn't move
+      // it, and neither does the tail of a swipe that ended just before the press.
+      const now = containerRef.current?.getBoundingClientRect();
+      if (from && now && Math.abs(now.top - from.top) < 2 && Math.abs(now.left - from.left) < 2) return;
+      setOpen(false);
+    };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", onViewportChange, true);
@@ -119,7 +128,7 @@ export function Menu({
             ...(label ? { "aria-label": label } : {}),
           })
         : trigger}
-      {open && position
+      {open
         ? createPortal(
             <div
               ref={panelRef}
@@ -129,10 +138,11 @@ export function Menu({
                 const target = event.target as HTMLElement;
                 if (!target.closest("[data-menu-keep-open]")) close();
               }}
-              style={position}
+              // Laid out unseen first, so its height can decide which way it opens.
+              style={position ?? { top: 0, left: 0, visibility: "hidden" }}
               className={cn(
-                "nx-glass fixed z-[60] max-h-[calc(100dvh-6rem)] min-w-56 overflow-y-auto rounded-lg border border-border-strong/60 p-1.5 shadow-lg",
-                side === "bottom" ? "animate-slide-down" : "animate-slide-up",
+                "nx-glass fixed z-[60] min-w-56 overflow-y-auto rounded-lg border border-border-strong/60 p-1.5 shadow-lg",
+                position?.bottom === undefined ? "animate-slide-down" : "animate-slide-up",
                 panelClassName,
               )}
             >

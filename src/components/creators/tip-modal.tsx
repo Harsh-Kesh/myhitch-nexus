@@ -55,7 +55,7 @@ export function TipModal({ open, onClose, channelId, channelName }: TipModalProp
 
     setLoading(true);
     try {
-      const res = await fetch(`/api/creators/${encodeURIComponent(channelId)}/tip`, {
+      const res = await fetch(`/api/creators/${encodeURIComponent(channelId)}/tip/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

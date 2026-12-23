@@ -570,7 +570,7 @@ function SalesInquiryModal({
       toast({
         title: "Thanks — our team will be in touch",
         description: isUpgrade
-          ? "We've received your upgrade request. Once your plan is approved, you'll get a real checkout to complete it — no need to re-register."
+          ? "We've received your upgrade request. Once your plan is approved, you'll get a checkout to complete it. There's no need to register again."
           : "We've received your enquiry.",
       });
       onClose();
@@ -596,7 +596,7 @@ function SalesInquiryModal({
       title={isUpgrade ? "Request an Enterprise upgrade" : "Talk to sales"}
       description={
         isUpgrade
-          ? "Tell us what you need — we'll follow up, agree a price, and send you a real checkout to complete the upgrade."
+          ? "Tell us what you need. We'll follow up, agree a price, and send you a checkout to complete the upgrade."
           : "Tell us about your organisation and we'll be in touch about Nexus Enterprise."
       }
       size="sm"

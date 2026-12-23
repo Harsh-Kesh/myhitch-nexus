@@ -104,7 +104,7 @@ export default function PasswordLoginPage() {
         <Button
           variant="secondary"
           onClick={() =>
-            toast({ title: "Sign in with Apple requires Apple Developer Program ($99/yr)", tone: "info" })
+            toast({ title: "Apple sign-in isn't available yet", description: "Use your email and password.", tone: "info" })
           }
         >
           <IconBrandApple />

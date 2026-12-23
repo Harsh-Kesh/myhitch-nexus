@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { channels } from "@/lib/mock-api/data/channels";
+import { askChannel } from "@/lib/early-data";
 import { looksLikeRealId } from "@/lib/mock-api";
+import { jsonLdScript } from "@/lib/seo";
 import { getChannelById } from "@/lib/server/catalogue";
 import { absoluteUrl } from "@/lib/utils";
 import { ChannelClient } from "./channel-client";
+
+// Kept for five minutes, like a video's (see ../../../(public-video)/video/[id]/page.tsx), so a
+// renamed channel doesn't keep its old name until the next release.
+export const revalidate = 300;
 
 export function generateStaticParams() {
   return channels.map((c) => ({ id: c.id }));
@@ -81,6 +87,7 @@ export default async function ChannelPage({
   const { id } = await params;
   const channel = await resolveChannelMeta(id);
 
+  const early = askChannel(id);
   const jsonLd = channel
     ? {
         "@context": "https://schema.org",
@@ -98,9 +105,10 @@ export default async function ChannelPage({
         <script
           type="application/ld+json"
           // Structured data for search engines — see FR-6.1.7 in the SRS.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
         />
       ) : null}
+      {early ? <script dangerouslySetInnerHTML={{ __html: early }} /> : null}
       <ChannelClient />
     </>
   );

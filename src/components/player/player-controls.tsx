@@ -232,7 +232,8 @@ export function PlayerControls({
         </span>
 
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
-          {/* Captions / audio */}
+          {/* Captions / audio, when there is something to choose between */}
+          {subtitles.length > 0 || audioTracks.length > 1 ? (
           <Menu
             side="top"
             align="end"
@@ -281,6 +282,7 @@ export function PlayerControls({
               </MenuItem>
             ))}
           </Menu>
+          ) : null}
 
           {/* Quality + speed */}
           <Menu
@@ -295,7 +297,7 @@ export function PlayerControls({
           >
             <MenuLabel>Quality</MenuLabel>
             <MenuItem active={quality === "auto"} onClick={() => onQualityChange("auto")}>
-              Auto
+              {qualities.length > 0 ? "Auto" : "Original"}
               {activeQuality ? (
                 <span className="ml-1 text-fg-subtle">({activeQuality.label})</span>
               ) : null}

@@ -6,6 +6,7 @@
 // mutations plus the reads that are cheap and video/channel-independent.
 import "server-only";
 import { pickGradient, slugify } from "@/lib/utils";
+import { reasonToHold } from "./commentRules";
 import { query, queryOne } from "./db";
 import { flagForReview, recordAudit } from "./moderation";
 
@@ -94,6 +95,8 @@ export interface EngagementAuthor {
 }
 
 export interface EngagementComment {
+  /** Set on the answer to a reply that is waiting for the channel: why. */
+  heldReply?: string;
   id: string;
   videoId: string;
   authorName: string;
@@ -236,23 +239,27 @@ export async function toggleCommentLike(accountId: string, commentId: string): P
   return { liked: !existing, likes: row!.likes };
 }
 
-// A free, zero-vendor comment-hold rule (docs/DEVELOPMENT-PLAN.md's P2 entry): any link
-// is auto-held for the channel to review before it's shown, the same "hold anything with
-// a URL" heuristic most platforms ship before ever paying for a real spam/abuse
-// classifier (that's the AWS Rekognition/Sightengine vendor decision already deferred on
-// cost — see the moderation-direction dev-plan entry). Deliberately simple: it costs
-// nothing, catches the single most common spam pattern, and never blocks a comment
-// outright — a channel owner can always publish it from Studio.
-const LINK_PATTERN = /https?:\/\/|www\./i;
+/** Puts a held comment in the channel's review queue. */
+async function queueForReview(commentId: string, held: Awaited<ReturnType<typeof reasonToHold>>): Promise<void> {
+  if (!held.reason || !held.channelId) return;
+  await flagForReview({
+    kind: "comment",
+    targetId: commentId,
+    title: `Comment on "${held.videoTitle}"`,
+    channelId: held.channelId,
+    queue: "pending-review",
+    notes: held.reason,
+  });
+}
 
 export async function postComment(
   author: EngagementAuthor,
   videoId: string,
   body: string,
 ): Promise<EngagementComment> {
-  const autoHold = LINK_PATTERN.test(body);
-  const status = autoHold ? "held" : "published";
-  const heldReason = autoHold ? "Contains a link — awaiting channel review." : null;
+  const held = await reasonToHold(author.id, videoId, body);
+  const heldReason = held.reason;
+  const status = heldReason ? "held" : "published";
 
   const row = await queryOne<{ id: string; created_at: string }>(
     `insert into video_comments (video_id, account_id, body, status, held_reason)
@@ -266,22 +273,7 @@ export async function postComment(
   // videos.status already draws for pending/scheduled content.
   await query(`update videos set comment_count = comment_count + 1 where id = $1`, [videoId]);
 
-  if (autoHold) {
-    const video = await queryOne<{ channel_id: string; title: string }>(
-      `select channel_id, title from videos where id = $1`,
-      [videoId],
-    );
-    if (video) {
-      await flagForReview({
-        kind: "comment",
-        targetId: row.id,
-        title: `Comment on "${video.title}"`,
-        channelId: video.channel_id,
-        queue: "pending-review",
-        notes: heldReason ?? "",
-      });
-    }
-  }
+  await queueForReview(row.id, held);
 
   return {
     id: row.id,
@@ -314,24 +306,27 @@ export async function replyToComment(
   );
   if (!parent) return null;
 
-  await query(
-    `insert into video_comments (video_id, account_id, parent_comment_id, body)
-     values ($1, $2, $3, $4)`,
-    [parent.video_id, author.id, commentId, body],
+  const held = await reasonToHold(author.id, parent.video_id, body);
+  const posted = await queryOne<{ id: string }>(
+    `insert into video_comments (video_id, account_id, parent_comment_id, body, status, held_reason)
+     values ($1, $2, $3, $4, $5, $6)
+     returning id`,
+    [parent.video_id, author.id, commentId, body, held.reason ? "held" : "published", held.reason],
   );
+  if (posted) await queueForReview(posted.id, held);
 
   const rows = await query<CommentRow>(
     `select ${commentColumns()}
      from video_comments c
      ${COMMENT_JOIN}
-     where c.id = $1 or c.parent_comment_id = $1
+     where c.id = $1 or (c.parent_comment_id = $1 and c.status = 'published')
      order by c.created_at asc`,
     [commentId],
   );
   const parentRow = rows.find((row) => row.id === commentId);
   if (!parentRow) return null;
   const replies = rows.filter((row) => row.parent_comment_id === commentId).map(mapReplyRow);
-  return { ...mapCommentRow(parentRow), replies };
+  return { ...mapCommentRow(parentRow), replies, heldReply: held.reason ?? undefined };
 }
 
 /** Every comment on any of `channelId`'s videos, every status included — the moderation

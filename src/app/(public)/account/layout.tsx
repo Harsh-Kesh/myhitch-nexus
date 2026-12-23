@@ -35,7 +35,7 @@ export default function AccountLayout({
 }) {
   return (
     <AuthGuard>
-      <div className="mx-auto max-w-[86rem] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto min-h-dvh max-w-[86rem] px-4 py-6 sm:px-6 lg:px-8">
         <h1 className="nx-wide font-display text-3xl font-bold leading-none text-fg sm:text-5xl">
           Your account
         </h1>

@@ -3,10 +3,16 @@ import { cache } from "react";
 import { channelById } from "@/lib/mock-api/data/channels";
 import { videos } from "@/lib/mock-api/data/videos";
 import { looksLikeRealId } from "@/lib/mock-api";
-import { firstSentence } from "@/lib/seo";
+import { askVideo } from "@/lib/early-data";
+import { firstSentence, jsonLdScript } from "@/lib/seo";
 import { getVideoById } from "@/lib/server/catalogue";
 import { absoluteUrl, isoDuration } from "@/lib/utils";
 import { VideoDetailClient } from "./video-client";
+
+// The page's title and description come from the video, and are kept for five minutes. Without
+// this they were kept until the next release: a link opened before its video was published went
+// on saying "Video not found", and a renamed or removed one kept its old name.
+export const revalidate = 300;
 
 export function generateStaticParams() {
   return videos.map((v) => ({ id: v.id }));
@@ -26,9 +32,11 @@ interface VideoMeta {
 // single request only resolves the video once, real or mock (see looksLikeRealId's
 // comment in src/lib/mock-api/index.ts for why both branches still exist).
 const resolveVideoMeta = cache(async (id: string): Promise<VideoMeta | null> => {
-  if (looksLikeRealId(id)) {
-    const video = await getVideoById(id);
-    if (!video) return null;
+  // A name in the address (not only an id) can belong to a real video, and the page itself
+  // looks there first.
+  const video = id.startsWith("vid_") ? null : await getVideoById(id).catch(() => null);
+  if (!video && looksLikeRealId(id)) return null;
+  if (video) {
     return {
       title: video.title,
       synopsis: video.synopsis,
@@ -91,6 +99,7 @@ export default async function VideoDetailPage({
   const { id } = await params;
   const video = await resolveVideoMeta(id);
 
+  const early = askVideo(id);
   const jsonLd = video
     ? {
         "@context": "https://schema.org",
@@ -110,7 +119,7 @@ export default async function VideoDetailPage({
         <script
           type="application/ld+json"
           // Structured data for search engines — see FR-6.1.7 in the SRS.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
         />
       ) : null}
       {/* This route lives under (public-video), a sibling of (public), specifically so
@@ -137,6 +146,7 @@ export default async function VideoDetailPage({
           was a real, worthwhile simplification but — as later testing showed — did not
           address this, since the boundary in question was always the implicit one from
           loading.tsx, not one created by that dynamic API. */}
+      {early ? <script dangerouslySetInnerHTML={{ __html: early }} /> : null}
       <VideoDetailClient />
     </>
   );

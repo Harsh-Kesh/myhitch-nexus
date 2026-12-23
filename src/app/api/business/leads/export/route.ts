@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   }
   let orgId: string;
   try {
-    orgId = await resolveOrgIdForAccount(account.id);
+    orgId = resolveOrgIdForAccount(account);
   } catch (err) {
     if (err instanceof NoOrganizationError) {
       return NextResponse.json({ error: "You aren't a member of any organization." }, { status: 403 });

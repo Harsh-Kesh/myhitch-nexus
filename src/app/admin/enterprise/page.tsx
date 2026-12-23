@@ -1,6 +1,15 @@
 "use client";
 
-import { IconArrowUp, IconBuildingSkyscraper, IconCheck, IconMail, IconX } from "@tabler/icons-react";
+import {
+  IconArrowUp,
+  IconBuildingSkyscraper,
+  IconCheck,
+  IconCircleCheck,
+  IconCircleX,
+  IconCreditCard,
+  IconMail,
+  IconX,
+} from "@tabler/icons-react";
 import * as React from "react";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge } from "@/components/ui/badge";
@@ -149,15 +158,15 @@ export default function AdminEnterprisePage() {
     <>
       <PageHeader
         title="Enterprise applications"
-        description="Nexus Enterprise has no self-serve checkout — set a real negotiated price here once a sales deal closes. Real access unlocks only once the customer actually pays it."
+        description="Set the agreed price here once a deal closes. Access opens when the customer has paid it."
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">
           <Stat label="Awaiting review" value={String(counts.pending)} icon={<IconBuildingSkyscraper />} />
-          <Stat label="Awaiting payment" value={String(counts.awaiting_payment)} />
-          <Stat label="Active" value={String(counts.active)} />
-          <Stat label="Rejected" value={String(counts.rejected)} />
+          <Stat icon={<IconCreditCard />} label="Awaiting payment" value={String(counts.awaiting_payment)} />
+          <Stat icon={<IconCircleCheck />} label="Active" value={String(counts.active)} />
+          <Stat icon={<IconCircleX />} label="Rejected" value={String(counts.rejected)} />
         </div>
 
         <Tabs
@@ -183,6 +192,7 @@ export default function AdminEnterprisePage() {
             {filtered.map((app) => (
               <Card key={app.id}>
                 <CardHeader
+                  stackAction
                   title={
                     <span className="flex flex-wrap items-center gap-2">
                       {app.name}
@@ -265,7 +275,7 @@ export default function AdminEnterprisePage() {
         <Card>
           <CardHeader
             title="Sales inquiries"
-            description="Every real 'Contact Sales' submission, including ones with no registered account yet."
+            description="Everyone who used the Contact sales form, with or without an account."
           />
           <CardBody className="space-y-3">
             {inquiries.length === 0 ? (
@@ -298,7 +308,7 @@ export default function AdminEnterprisePage() {
         title={`${decision === "approved" ? "Approve & set price for" : "Reject"} ${selected?.name ?? ""}`}
         description={
           decision === "approved"
-            ? "The customer gets a real Stripe checkout for exactly this price — access unlocks once they actually pay it, not immediately."
+            ? "The customer gets a Stripe checkout for exactly this price. Access opens once they pay it."
             : "The organisation stays locked out of Business Studio until reconsidered."
         }
         tone={decision === "rejected" ? "danger" : "default"}

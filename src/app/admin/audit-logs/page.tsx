@@ -1,16 +1,22 @@
 "use client";
 
-import { IconDownload, IconFileText } from "@tabler/icons-react";
+import {
+  IconAlertOctagon,
+  IconAlertTriangle,
+  IconDownload,
+  IconFileText,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 import * as React from "react";
+import { Filters, SearchField, Select as FilterSelect } from "@/components/dashboard/dashboard";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, Stat } from "@/components/ui/card";
 import { EmptyState, TableSkeleton } from "@/components/ui/empty-state";
-import { Input, Select } from "@/components/ui/field";
-import { useToast } from "@/components/ui/toast";
 import { looksLikeRealId } from "@/lib/mock-api";
 import { useAuditLog, useCurrentUser } from "@/lib/mock-api/hooks";
+import { csvSection, downloadCsv } from "@/lib/csv";
 import type { AuditLogEntry } from "@/lib/mock-api/types";
 import { cn, formatDateTime, relativeTime } from "@/lib/utils";
 
@@ -27,7 +33,6 @@ export default function AuditLogPage() {
   const [query, setQuery] = React.useState("");
   const [severity, setSeverity] = React.useState("");
   const [targetType, setTargetType] = React.useState("");
-  const { toast } = useToast();
 
   const { data: entries = [], isLoading } = useAuditLog({
     query: query || undefined,
@@ -56,12 +61,24 @@ export default function AuditLogPage() {
           <Button
             variant="secondary"
             size="sm"
+            disabled={entries.length === 0}
             onClick={() =>
-              toast({
-                title: "Export queued",
-                description: "Mock JSONL export — nothing leaves the browser.",
-                tone: "info",
-              })
+              downloadCsv(`nexus-audit-log-${new Date().toISOString().slice(0, 10)}.csv`, [
+                csvSection(
+                  "Audit log",
+                  ["When", "Who", "Role", "Action", "Severity", "Target type", "Target", "Reason"],
+                  entries.map((entry) => [
+                    entry.createdAt,
+                    entry.actor,
+                    entry.actorRole,
+                    entry.action,
+                    entry.severity,
+                    entry.targetType,
+                    entry.targetId,
+                    entry.reason,
+                  ]),
+                ),
+              ])
             }
           >
             <IconDownload />
@@ -70,27 +87,24 @@ export default function AuditLogPage() {
         }
       />
 
-      <PageBody className="space-y-5">
+      <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">
           <Stat label="Total entries" value={String(allEntries.length)} icon={<IconFileText />} />
-          <Stat label="Critical" value={String(counts.critical)} invertDelta />
-          <Stat label="Warning" value={String(counts.warning)} invertDelta />
-          <Stat label="Notice" value={String(counts.notice)} />
+          <Stat icon={<IconAlertOctagon />} label="Critical" value={String(counts.critical)} invertDelta />
+          <Stat icon={<IconAlertTriangle />} label="Warning" value={String(counts.warning)} invertDelta />
+          <Stat icon={<IconInfoCircle />} label="Notice" value={String(counts.notice)} />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
+        <Filters>
+          <SearchField
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search action, actor, reason or target id"
-            className="max-w-sm"
-            sizeVariant="sm"
+            aria-label="Search action, actor, reason or target id"
           />
-          <Select
+          <FilterSelect
             value={severity}
             onChange={(event) => setSeverity(event.target.value)}
-            sizeVariant="sm"
-            className="w-40"
             aria-label="Filter by severity"
           >
             <option value="">All severities</option>
@@ -98,12 +112,10 @@ export default function AuditLogPage() {
             <option value="notice">Notice</option>
             <option value="warning">Warning</option>
             <option value="critical">Critical</option>
-          </Select>
-          <Select
+          </FilterSelect>
+          <FilterSelect
             value={targetType}
             onChange={(event) => setTargetType(event.target.value)}
-            sizeVariant="sm"
-            className="w-44"
             aria-label="Filter by target type"
           >
             <option value="">All target types</option>
@@ -112,7 +124,7 @@ export default function AuditLogPage() {
                 {type}
               </option>
             ))}
-          </Select>
+          </FilterSelect>
           {(query || severity || targetType) && (
             <Button
               variant="ghost"
@@ -126,7 +138,7 @@ export default function AuditLogPage() {
               Clear filters
             </Button>
           )}
-        </div>
+        </Filters>
 
         {isLoading ? (
           <TableSkeleton rows={10} cols={4} />
@@ -192,7 +204,7 @@ export default function AuditLogPage() {
 
         <p className="text-xs leading-relaxed text-fg-subtle">
           {isRealAdmin
-            ? "Recorded to a real, append-only log — nothing here is cleared on reload. A dedicated retention policy still needs defining before general availability."
+            ? "Entries can't be edited or removed here. How long they are kept hasn't been decided yet."
             : "In production this log would be append-only and retained per the platform retention policy. Here it lives in browser memory and reseeds on reload."}
         </p>
       </PageBody>

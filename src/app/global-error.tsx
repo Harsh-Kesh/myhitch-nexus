@@ -47,9 +47,8 @@ export default function GlobalError({
               Nexus could not start
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-fg-muted">
-              The application shell itself failed to load. Reloading usually
-              clears it — this build keeps all of its data in the browser, so
-              there is nothing to lose.
+              The page couldn&rsquo;t load. Reloading usually clears it, and nothing you
+              saved is lost.
             </p>
 
             <div className="mt-7 flex flex-wrap justify-center gap-2">

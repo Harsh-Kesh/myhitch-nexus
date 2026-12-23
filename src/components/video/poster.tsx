@@ -28,6 +28,18 @@ export function artFor(
 const TMDB = /^(https:\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//;
 const fitted = (src: string, width: string) => src.replace(TMDB, `$1${width}/`);
 
+/** Every width worth choosing between, for the browser to pick from by how large it is drawn. */
+const widthsOf = (src: string, hero?: boolean) =>
+  TMDB.test(src)
+    ? [
+        ...(hero ? [] : ["w300", "w500"]),
+        "w780",
+        ...(hero ? ["w1280", "w1920_and_h1080_bestv2"] : []),
+      ]
+        .map((width) => `${fitted(src, width)} ${/\d+/.exec(width)![0]}w`)
+        .join(", ")
+    : undefined;
+
 interface Focus {
   scale: number;
   origin: string;
@@ -40,10 +52,10 @@ interface Focus {
  * as supplied.
  */
 const KEY_ART: Array<{ match: RegExp; hero: Focus; upright: Focus }> = [
-  { match: /vid_helio_aurora/, hero: { scale: 1.6, origin: "78% 66%" }, upright: { scale: 1.5, origin: "40% 62%" } },
-  { match: /vid_ledger_water/, hero: { scale: 1.6, origin: "100% 59%" }, upright: { scale: 1.45, origin: "72% 46%" } },
+  { match: /vid_helio_aurora/, hero: { scale: 1.66, origin: "62% 60%" }, upright: { scale: 1.5, origin: "40% 62%" } },
+  { match: /vid_ledger_water/, hero: { scale: 1.86, origin: "100% 52%" }, upright: { scale: 1.45, origin: "72% 46%" } },
   { match: /vid_orbit_session/, hero: { scale: 1.42, origin: "60% 100%" }, upright: { scale: 1.45, origin: "50% 94%" } },
-  { match: /vid_saltmarsh/, hero: { scale: 2, origin: "90% 27%" }, upright: { scale: 1.75, origin: "86% 34%" } },
+  { match: /vid_saltmarsh/, hero: { scale: 2.06, origin: "90% 26%" }, upright: { scale: 1.75, origin: "86% 34%" } },
 ];
 
 export interface PosterProps {
@@ -64,6 +76,11 @@ export interface PosterProps {
   hero?: boolean;
   /** Only its colours will be seen, so a very small copy is enough. */
   ambient?: boolean;
+  /** Behind the one being looked at: a small copy, once everything else has been asked for. */
+  light?: boolean;
+  /** How wide it is drawn, as in the `sizes` of an <img>. */
+  sizes?: string;
+  onLoad?: () => void;
 }
 
 /**
@@ -86,6 +103,9 @@ export function Poster({
   priority,
   hero,
   ambient,
+  light,
+  sizes = hero ? "100vw" : undefined,
+  onLoad,
 }: PosterProps) {
   const [imageError, setImageError] = React.useState(false);
   React.useEffect(() => setImageError(false), [src]);
@@ -122,10 +142,14 @@ export function Poster({
       {hasValidImage ? (
         <>
           <img
-            src={assetPath(fitted(lighter(src!), hero ? "w1920_and_h1080_bestv2" : ambient ? "w300" : upright ? "w500" : "w780"))}
+            src={assetPath(fitted(lighter(src!), ambient || light ? "w300" : hero ? "w1280" : upright ? "w500" : "w780"))}
+            srcSet={sizes && !ambient && !light ? widthsOf(lighter(src!), hero) : undefined}
+            sizes={sizes}
             alt={alt}
             loading={priority || ambient ? "eager" : "lazy"}
+            fetchPriority={ambient || light ? "low" : hero && priority ? "high" : undefined}
             decoding="async"
+            onLoad={onLoad}
             onError={() => setImageError(true)}
             className={cn(imageClass, imgClassName, focus && "!transform-none")}
             style={

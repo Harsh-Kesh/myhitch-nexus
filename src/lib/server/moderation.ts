@@ -6,6 +6,7 @@
 import "server-only";
 import { query, queryOne } from "./db";
 import { describeAdminTier } from "./rbac";
+import { syncVideoSearchIndex } from "./typesense";
 
 export type ModerationKind = "content" | "comment" | "live" | "copyright" | "channel" | "campaign";
 export type ModerationQueueName = "pending-review" | "reported" | "copyright" | "live-incident" | "verification";
@@ -257,10 +258,13 @@ export async function actionModerationItem(
   if (!item) return { outcome: "not_found" };
 
   // copyright claims are resolved from /admin/reports, not this generic decision modal;
-  // live/channel/campaign have no real backing system yet. Bail out before marking the
+  // channel/campaign have no real backing system yet. Bail out before marking the
   // queue item "actioned" and writing a misleading success audit entry for a decision
   // that was never actually applied to anything.
-  if (item.kind !== "content" && item.kind !== "comment") {
+  if (item.kind === "live" && ["request-changes", "demonetise", "geo-block"].includes(action)) {
+    return { outcome: "unsupported", message: "That decision doesn't apply to a live stream. Approve it, age-restrict it or remove it." };
+  }
+  if (item.kind !== "content" && item.kind !== "comment" && item.kind !== "live") {
     return {
       outcome: "unsupported",
       message:
@@ -288,6 +292,21 @@ export async function actionModerationItem(
     if (action === "demonetise") {
       await query(`update video_pricing set access_models = array['free'] where video_id = $1`, [item.target_id]);
     }
+    // Without this an approved video stayed out of search and the category pages, and a
+    // restricted one stayed in the counts, until the next full re-index.
+    await syncVideoSearchIndex(item.target_id);
+  } else if (item.kind === "live") {
+    // Approving an incident means nothing was wrong with the stream, so it carries on.
+    if (action === "age-restrict") {
+      await query(`update live_events set min_age_rating = '18' where id = $1`, [item.target_id]);
+    } else if (action !== "approve") {
+      await query(
+        `update live_events set status = case when status = 'live' then 'ended' else 'cancelled' end,
+           ended_at = case when status = 'live' then now() else ended_at end
+         where id = $1 and status in ('live', 'scheduled')`,
+        [item.target_id],
+      );
+    }
   } else if (item.kind === "comment") {
     if (action === "approve") {
       await query(`update video_comments set status = 'published', held_reason = null where id = $1`, [item.target_id]);
@@ -303,7 +322,7 @@ export async function actionModerationItem(
   let strikeResult: IssueStrikeResult | undefined;
   if (options.issueStrike || action === "suspend") {
     let targetAccountId: string | null = null;
-    if (item.kind === "content" && item.channel_id) {
+    if ((item.kind === "content" || item.kind === "live") && item.channel_id) {
       const owner = await queryOne<{ account_id: string }>(
         `select account_id from memberships where organization_id = $1 and org_role = 'owner' limit 1`,
         [item.channel_id],

@@ -70,7 +70,7 @@ export default function AdminSettingsPage() {
         <Tabs value={tab} onChange={setTab} variant="pill" items={TABS} />
       </PageHeader>
 
-      <PageBody className="space-y-5">
+      <PageBody>
         {/* ---------------------------- Categories --------------------------- */}
         {tab === "categories" ? (
           <Card>

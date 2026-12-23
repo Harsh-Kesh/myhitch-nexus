@@ -42,18 +42,17 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
-  const value = React.useMemo<ThemeContextValue>(
-    () => ({
-      theme,
-      setTheme: setThemeState,
-      toggleTheme: () =>
-        setThemeState((current) => (current === "dark" ? "light" : "dark")),
-    }),
-    [theme],
-  );
+  const value = React.useMemo<ThemeContextValue>(() => {
+    // Saved only when someone chooses, so a tab that is still opening can't save the default
+    // over the choice made in another one.
+    const setTheme = (next: Theme) => {
+      setThemeState(next);
+      window.localStorage.setItem(THEME_KEY, next);
+    };
+    return { theme, setTheme, toggleTheme: () => setTheme(theme === "dark" ? "light" : "dark") };
+  }, [theme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

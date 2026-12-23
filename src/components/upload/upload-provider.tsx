@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  IconAlertTriangle,
   IconArrowRight,
   IconCheck,
   IconCloudUpload,
@@ -50,11 +51,25 @@ export interface ActiveUpload {
   draftData: UploadDraftData;
   startedAt: string;
   accountId?: string;
+  /** The channel it's for, when a file is really being sent rather than imitated. */
+  channelId?: string;
+  /** Where the file landed, once it has. */
+  path?: string;
+  error?: string;
 }
+
+/** Sends the file and answers with where it landed. */
+export type SendFile = (onProgress: (loaded: number, total: number) => void, signal: AbortSignal) => Promise<string>;
 
 interface UploadContextValue {
   activeUpload: ActiveUpload | null;
-  startUpload: (file: { name: string; size: number; kind?: "video" | "audio" }) => void;
+  startUpload: (file: {
+    name: string;
+    size: number;
+    kind?: "video" | "audio";
+    channelId?: string;
+    send?: SendFile;
+  }) => void;
   updateDraftData: (patch: Partial<UploadDraftData>) => void;
   setStep: (step: number) => void;
   setFurthestStep: (step: number) => void;
@@ -115,7 +130,13 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as ActiveUpload;
-        setActiveUpload(parsed);
+        // The file went with the page that was sending it.
+        const cutOff = parsed.channelId && !parsed.path && parsed.phase !== "error";
+        setActiveUpload(
+          cutOff
+            ? { ...parsed, phase: "error", error: "The page was closed before this finished. Choose the file again." }
+            : parsed,
+        );
       }
     } catch {
       // Ignore JSON parse errors
@@ -135,9 +156,18 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeUpload]);
 
-  // Background upload & processing progress simulator
+  const sendingRef = React.useRef<AbortController | null>(null);
+  const sending = Boolean(activeUpload?.channelId && activeUpload.phase === "uploading");
   React.useEffect(() => {
-    if (!activeUpload || activeUpload.phase === "ready" || activeUpload.phase === "error" || activeUpload.phase === "idle") {
+    if (!sending) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [sending]);
+
+  // Imitated progress, for sample channels that have no storage behind them.
+  React.useEffect(() => {
+    if (!activeUpload || activeUpload.channelId || activeUpload.phase === "ready" || activeUpload.phase === "error" || activeUpload.phase === "idle") {
       return;
     }
 
@@ -158,8 +188,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
             toastFiredRef.current = true;
             if (!current.accountId || current.accountId === currentUserIdRef.current) {
               toast({
-                title: "Upload & Transcoding Complete!",
-                description: `'${current.draftData.title || current.fileName}' has finished processing and is saved as a draft. Click to review & publish.`,
+                title: "Upload finished",
+                description: `"${current.draftData.title || current.fileName}" is ready for its details.`,
               });
             }
           }
@@ -177,7 +207,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   }, [activeUpload, toast]);
 
   const startUpload = React.useCallback(
-    (file: { name: string; size: number; kind?: "video" | "audio" }) => {
+    (file: { name: string; size: number; kind?: "video" | "audio"; channelId?: string; send?: SendFile }) => {
       const rawTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       const autoTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
       toastFiredRef.current = false;
@@ -186,10 +216,11 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       const newUpload: ActiveUpload = {
         id: `upload_${Date.now()}`,
         accountId: currentUserIdRef.current,
+        channelId: file.send ? file.channelId : undefined,
         fileName: file.name,
         fileSize: file.size,
         kind: file.kind ?? "video",
-        progress: 5,
+        progress: file.send ? 0 : 5,
         phase: "uploading",
         step: 0,
         furthestStep: 0,
@@ -204,9 +235,37 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
 
       setActiveUpload(newUpload);
       toast({
-        title: "Background Upload Started",
-        description: `Uploading '${file.name}'. You can freely navigate to other pages — progress will be saved in the background.`,
+        title: "Uploading",
+        description: file.send
+          ? "You can look around the site while it uploads. Keep this tab open."
+          : `"${file.name}" is on its way.`,
       });
+      if (!file.send) return;
+
+      sendingRef.current?.abort();
+      const sender = new AbortController();
+      sendingRef.current = sender;
+      const update = (patch: Partial<ActiveUpload>) =>
+        setActiveUpload((current) => (current?.id === newUpload.id ? { ...current, ...patch } : current));
+      let shown = 0;
+      file
+        .send((loaded, total) => {
+          const percent = total > 0 ? Math.floor((loaded / total) * 100) : 0;
+          if (percent === shown) return;
+          shown = percent;
+          update({ progress: Math.min(percent, 99) });
+        }, sender.signal)
+        .then((path) => {
+          if (sender.signal.aborted) return;
+          update({ progress: 100, phase: "ready", path });
+          toast({ title: "Upload finished", description: "Fill in the details to publish it.", tone: "success" });
+        })
+        .catch((error: unknown) => {
+          if (sender.signal.aborted) return;
+          const message = error instanceof Error ? error.message : "Upload failed.";
+          update({ phase: "error", error: message });
+          toast({ title: "Upload didn't finish", description: message, tone: "error" });
+        });
     },
     [toast],
   );
@@ -247,12 +306,14 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const cancelUpload = React.useCallback(() => {
+    sendingRef.current?.abort();
     setActiveUpload(null);
     localStorage.removeItem(STORAGE_KEY);
     toast({ title: "Upload cancelled and draft cleared" });
   }, [toast]);
 
   const clearUpload = React.useCallback(() => {
+    sendingRef.current?.abort();
     setActiveUpload(null);
     localStorage.removeItem(STORAGE_KEY);
   }, []);
@@ -261,9 +322,13 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     setWidgetDismissed(true);
   }, []);
 
+  // Someone else's draft, left behind on a shared computer, isn't theirs to carry on.
+  const mine = !activeUpload?.accountId || !currentUser || activeUpload.accountId === currentUser.id;
+  const ownUpload = mine ? activeUpload : null;
+
   const contextValue = React.useMemo<UploadContextValue>(
     () => ({
-      activeUpload,
+      activeUpload: ownUpload,
       startUpload,
       updateDraftData,
       setStep,
@@ -274,7 +339,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       widgetDismissed,
     }),
     [
-      activeUpload,
+      ownUpload,
       startUpload,
       updateDraftData,
       setStep,
@@ -304,6 +369,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
               >
                 {activeUpload.phase === "ready" ? (
                   <IconCheck className="size-4 text-success" />
+                ) : activeUpload.phase === "error" ? (
+                  <IconAlertTriangle className="size-4 text-danger" />
                 ) : (
                   <IconCloudUpload className="size-4 animate-pulse" />
                 )}
@@ -314,10 +381,12 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
                 </p>
                 <p className="text-2xs text-fg-subtle">
                   {activeUpload.phase === "ready"
-                    ? "Upload complete · Saved as draft"
-                    : activeUpload.phase === "processing"
-                      ? "Transcoding & generating thumbnails..."
-                      : `Uploading · Step ${activeUpload.step + 1} of 6`}
+                    ? "Uploaded, not published yet"
+                    : activeUpload.phase === "error"
+                      ? "Upload didn't finish"
+                      : activeUpload.phase === "processing"
+                        ? "Finishing up"
+                        : `Uploading, step ${activeUpload.step + 1} of 6`}
                 </p>
               </div>
             </div>

@@ -347,6 +347,22 @@ export interface RealEntitlementResult {
 
 const AGE_RATING_WEIGHT: Record<string, number> = { U: 0, ALL: 0, PG: 1, "12": 2, TEEN: 2, "15": 3, "18": 4, "18+": 4 };
 
+/** Whether something rated `rating` is over the limit of the chosen family profile. For what
+ * isn't a video (a live event carries its own rating); videos use the check below. */
+export async function isRatingAboveProfile(
+  accountId: string | null,
+  profileId: string | null | undefined,
+  rating: string,
+): Promise<boolean> {
+  if (!profileId || !accountId) return false;
+  const profile = await queryOne<{ maturity_rating: string }>(
+    `select maturity_rating from account_profiles where id = $1 and account_id = $2`,
+    [profileId, accountId],
+  );
+  if (!profile) return false; // not this account's profile — ignore rather than trust it
+  return (AGE_RATING_WEIGHT[rating] ?? 0) > (AGE_RATING_WEIGHT[profile.maturity_rating] ?? 4);
+}
+
 /** Real, server-side counterpart of the age-gate check getEntitlement() (mock-api) used
  * to perform entirely client-side — found live as a critical gap: the PIN/profile state
  * it read was plain browser state, so nothing stopped a signed-in account from granting
@@ -357,21 +373,19 @@ const AGE_RATING_WEIGHT: Record<string, number> = { U: 0, ALL: 0, PG: 1, "12": 2
  * directly now from playbackAuthorization.ts's authorizeVideoAccess() for free/ad-
  * supported content, closing the free-content half of the same gap (SRS FR-6.4.6). */
 export async function isBlockedByProfileAgeRating(
-  accountId: string,
+  accountId: string | null,
   videoId: string,
   profileId: string | null | undefined,
 ): Promise<boolean> {
-  if (!profileId) return false;
-  const profile = await queryOne<{ maturity_rating: string }>(
-    `select maturity_rating from account_profiles where id = $1 and account_id = $2`,
-    [profileId, accountId],
+  if (!profileId || !accountId) return false;
+  const profile = await queryOne<{ maturity_rating: string; age_rating: string | null }>(
+    `select p.maturity_rating,
+       (select r.age_rating from video_rights r where r.video_id = $3) as age_rating
+     from account_profiles p where p.id = $1 and p.account_id = $2`,
+    [profileId, accountId, videoId],
   );
   if (!profile) return false; // not this account's profile — ignore rather than trust it
-  const rights = await queryOne<{ age_rating: string | null }>(
-    `select age_rating from video_rights where video_id = $1`,
-    [videoId],
-  );
-  const videoWeight = AGE_RATING_WEIGHT[rights?.age_rating ?? "U"] ?? 0;
+  const videoWeight = AGE_RATING_WEIGHT[profile.age_rating ?? "U"] ?? 0;
   const maxWeight = AGE_RATING_WEIGHT[profile.maturity_rating] ?? 4;
   return videoWeight > maxWeight;
 }
@@ -387,34 +401,40 @@ export async function checkRealEntitlement(
   videoId: string,
   profileId?: string | null,
 ): Promise<RealEntitlementResult> {
-  // Lazily expires a rental on read rather than needing a scheduled job — same pattern
-  // as videoPublishing.ts's activateScheduledVideos(), correct at this app's read-heavy
-  // scale.
-  await query(
+  // Asked together, since each is its own trip to the database. The first lazily expires a
+  // rental on read rather than needing a scheduled job — same pattern as videoPublishing.ts's
+  // activateScheduledVideos(). It runs beside the entitlement lookup, not before it, so that
+  // lookup leaves out an overdue rental itself.
+  const expireOverdue = query(
     `update entitlements set status = 'expired'
      where status = 'active' and kind = 'rent' and expires_at <= now()
        and account_id = $1 and video_id = $2`,
     [accountId, videoId],
   );
 
-  if (await isBlockedByProfileAgeRating(accountId, videoId, profileId)) {
-    return { granted: false, ageGated: true };
-  }
-
-  const row = await queryOne<{ kind: CheckoutKind; expires_at: string | null }>(
+  const owned = queryOne<{ kind: CheckoutKind; expires_at: string | null }>(
     `select kind, expires_at from entitlements
      where account_id = $1 and video_id = $2 and status in ('completed', 'active')
+       and not (status = 'active' and kind = 'rent' and coalesce(expires_at <= now(), false))
      order by created_at desc limit 1`,
     [accountId, videoId],
   );
-  if (row) return { granted: true, kind: row.kind, expiresAt: row.expires_at ?? undefined };
-
-  const priceRow = await queryOne<{ access_models: string[]; channel_id: string }>(
+  const price = queryOne<{ access_models: string[]; channel_id: string }>(
     `select p.access_models, v.channel_id from video_pricing p
      join videos v on v.id = p.video_id
      where p.video_id = $1`,
     [videoId],
   );
+  const [ageBlocked, row, priceRow] = await Promise.all([
+    isBlockedByProfileAgeRating(accountId, videoId, profileId),
+    owned,
+    price,
+    expireOverdue,
+  ]);
+
+  if (ageBlocked) return { granted: false, ageGated: true };
+  if (row) return { granted: true, kind: row.kind, expiresAt: row.expires_at ?? undefined };
+
   if (priceRow?.access_models.includes("subscription") && (await checkRealContentAccess(accountId))) {
     return { granted: true, kind: "subscription" };
   }
@@ -471,12 +491,13 @@ async function getEntitlementReceiptUrl(paymentIntentId: string | null): Promise
  * (the only purchase kind a real account can make going forward under the current
  * pricing model), newest first. */
 export async function listRealPurchases(accountId: string): Promise<PurchaseRow[]> {
-  await query(
+  const planPurchases = listRealPlanPurchases(accountId);
+  const expireOverdue = query(
     `update entitlements set status = 'expired'
      where status = 'active' and kind = 'rent' and expires_at <= now() and account_id = $1`,
     [accountId],
   );
-  const rows = await query<{
+  const purchases = query<{
     id: string;
     video_id: string;
     title: string;
@@ -489,7 +510,10 @@ export async function listRealPurchases(accountId: string): Promise<PurchaseRow[
     expires_at: string | null;
     stripe_payment_intent_id: string | null;
   }>(
-    `select e.id, e.video_id, v.title, e.kind, e.amount_minor, e.currency, e.status,
+    // Read beside the update above, so an overdue rental is shown as expired here too.
+    `select e.id, e.video_id, v.title, e.kind, e.amount_minor, e.currency,
+            case when e.status = 'active' and e.kind = 'rent' and e.expires_at <= now()
+                 then 'expired' else e.status::text end as status,
             e.invoice_number, e.created_at, e.expires_at, e.stripe_payment_intent_id
      from entitlements e
      join videos v on v.id = e.video_id
@@ -497,6 +521,7 @@ export async function listRealPurchases(accountId: string): Promise<PurchaseRow[
      order by e.created_at desc`,
     [accountId],
   );
+  const [rows, plans] = await Promise.all([purchases, planPurchases, expireOverdue]);
   const entitlementRows: PurchaseRow[] = await Promise.all(
     rows.map(async (row) => ({
       id: row.id,
@@ -517,7 +542,7 @@ export async function listRealPurchases(accountId: string): Promise<PurchaseRow[
     })),
   );
 
-  const planRows: PurchaseRow[] = (await listRealPlanPurchases(accountId)).map((row) => ({
+  const planRows: PurchaseRow[] = plans.map((row) => ({
     id: row.id,
     videoId: null,
     videoTitle: row.planLabel,
