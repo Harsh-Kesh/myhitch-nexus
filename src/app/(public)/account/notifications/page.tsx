@@ -17,6 +17,7 @@ import {
   useUpdateUser,
 } from "@/lib/mock-api/hooks";
 import type { NotificationEvent } from "@/lib/mock-api/types";
+import { defaultNotificationPrefs } from "@/lib/notificationDefaults";
 import { cn, relativeTime } from "@/lib/utils";
 
 const CHANNELS = [
@@ -157,7 +158,7 @@ export default function NotificationsPage() {
                       Object.keys(NOTIFICATION_EVENT_LABELS) as NotificationEvent[]
                     ).map((event) => {
                       const config = NOTIFICATION_EVENT_LABELS[event];
-                      const prefs = user.notificationPreferences[event] || { inApp: true, email: true, push: false };
+                      const prefs = user.notificationPreferences[event] || defaultNotificationPrefs(event);
                       return (
                         <tr key={event}>
                           <td className="px-4 py-3">

@@ -136,7 +136,7 @@ export default function PasswordLoginPage() {
           error={errors.password?.message}
           required
           aside={
-            <Link href="#" className="text-accent hover:underline">
+            <Link href="/auth/forgot-password/" className="text-accent hover:underline">
               Forgot password?
             </Link>
           }

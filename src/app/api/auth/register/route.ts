@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
 
   await emitNotification(
     account.id,
-    "account-created",
+    "account-registered",
     "Welcome to MYHitch Nexus",
     "Your account has been successfully created. Explore the catalogue or set up your channel.",
     "/explore"
