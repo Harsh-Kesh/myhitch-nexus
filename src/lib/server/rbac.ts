@@ -105,9 +105,11 @@ export function describeAdminTier(roles: string[]): string {
  * Not signed in -> /auth/login, same destination the old client guard used. Signed in
  * but missing every one of `roles` -> / (home) — deliberately a plain redirect rather
  * than a dedicated "access denied" page, since none exists yet and this is the honest
- * minimum rather than a half-built extra surface.
+ * minimum rather than a half-built extra surface. `otherwise` replaces home where there
+ * is a better place to send them: the business area sends anyone without a business
+ * account to Plans, where they can get one, instead of looking like a dead link.
  */
-export async function requireRole(roles: string | string[]): Promise<SessionAccount> {
+export async function requireRole(roles: string | string[], otherwise = "/"): Promise<SessionAccount> {
   const required = (Array.isArray(roles) ? roles : [roles]).map(toDbRole);
 
   const cookieStore = await cookies();
@@ -122,7 +124,7 @@ export async function requireRole(roles: string | string[]): Promise<SessionAcco
   // workspace via a bookmarked link or an already-open tab, not just fresh logins.
   if (account.mustChangePassword) redirect("/auth/set-password");
 
-  if (!account.roles.some((role) => required.includes(role))) redirect("/");
+  if (!account.roles.some((role) => required.includes(role))) redirect(otherwise);
 
   return account;
 }
