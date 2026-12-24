@@ -117,7 +117,7 @@ async function recordFailure(email: string): Promise<void> {
   attemptsByEmail.set(email, entry);
 }
 
-async function clearFailures(email: string): Promise<void> {
+export async function clearFailures(email: string): Promise<void> {
   const redis = getRedis();
   if (redis) {
     try {

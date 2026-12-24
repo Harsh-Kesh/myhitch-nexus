@@ -4,16 +4,19 @@
 // which a scheduled job calls. Rules: runNotices in lib/nexboard/legalRules.ts.
 import "server-only";
 import { query } from "./db";
+import { emailConfigured, sendEmail } from "./email";
 import { allVersions } from "./legalDocuments";
 import { pageUrl } from "./nexboardLegal";
 import { NOTICE_MAX_ATTEMPTS, runNotices, type NoticeAccount, type NoticeMail, type NoticeStore, type Recipient, type SendNotice, type VersionRow } from "@/lib/nexboard/legalRules";
 
 /**
- * The one place a notice email is sent. Nexus has no email provider yet, so this is null and
- * nothing is sent or recorded: the run reports how many accounts are waiting, and every one of
- * them is still emailed once a provider is wired in here (return { sent: true } on success).
+ * The one place a notice email is sent. With no RESEND_API_KEY this is null and nothing is sent
+ * or recorded: the run reports how many accounts are waiting, and every one of them is still
+ * emailed once the key is set.
  */
-export const sendNoticeEmail: SendNotice | null = null;
+export const sendNoticeEmail: SendNotice | null = emailConfigured()
+  ? async (to, mail) => ({ sent: await sendEmail(to, mail) })
+  : null;
 
 const key = (v: VersionRow) => [v.document_id, v.version];
 
