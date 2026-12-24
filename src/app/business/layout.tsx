@@ -20,7 +20,9 @@ export default async function BusinessLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const account = await requireRole(["business", "advertiser", "producer"]);
+  // Signed in without a business account (the footer's Business links show to everyone):
+  // Plans, where Nexus Business is, rather than home with no word of why.
+  const account = await requireRole(["business", "advertiser", "producer"], "/plans/");
 
   // Nexus Business is a real, self-serve $29/mo Stripe subscription — checkRealPlanActive()
   // enforces that. Nexus Enterprise's price is custom, negotiated per organization, but

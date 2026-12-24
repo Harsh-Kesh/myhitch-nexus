@@ -11,10 +11,16 @@
 // destination at all. Business Studio (/business) still separately gates its own
 // advertising/commerce-specific surfaces to business/advertiser only — this only widens
 // who can reach the shared content-publishing workspace underneath.
+//
+// viewer is here too: channelProvisioning.ts gives every viewer (End User) a creator
+// channel for short clips, uploads/route.ts caps their uploads at 10 minutes, the header
+// shows them Upload and StudioShell hides Analytics and Revenue from them. Leaving viewer
+// out sent every viewer's Upload click (and every MYHitch Business sign-in, which opens a
+// viewer account) silently back to "/".
 import { requireRole } from "@/lib/server/rbac";
 import { StudioShell } from "./studio-shell";
 
-const CHANNEL_OWNING_ROLES = ["creator", "business", "advertiser", "producer", "education", "organisation"];
+const CHANNEL_OWNING_ROLES = ["viewer", "creator", "business", "advertiser", "producer", "education", "organisation"];
 
 export default async function StudioLayout({
   children,
