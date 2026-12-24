@@ -9,7 +9,7 @@
 import "server-only";
 import { SITE_URL } from "@/lib/utils";
 
-const DEFAULT_FROM = "MYHitch Nexus <no-reply@myhitch.com.au>";
+const DEFAULT_FROM = "MYHitch Nexus <no-reply@myhitchnexus.com.au>";
 // Reserved names that can never receive mail. Sending to them only produces bounces.
 const UNREACHABLE = /@(?:.+\.)?(?:test|example|invalid|localhost|example\.(?:com|net|org))$/i;
 
