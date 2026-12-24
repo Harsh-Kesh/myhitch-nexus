@@ -24,6 +24,7 @@ import { recordAudit } from "./moderation";
 import { catalogueMemory } from "./catalogueFreshness";
 import { syncVideoSearchIndex } from "./typesense";
 import { pickGradient } from "../utils";
+import { isPersonalAccount, PERSONAL_MAX_SECONDS, PERSONAL_TOO_LONG } from "../accountKind";
 
 async function isChannelMember(accountId: string, channelId: string): Promise<boolean> {
   const row = await queryOne<{ id: string }>(
@@ -190,8 +191,8 @@ export async function publishVideo(accountId: string, input: PublishVideoInput):
 
   // Duration validation
   const roleRows = await query<{ role: string }>(`select role from account_roles where account_id = $1`, [accountId]);
-  const isEndUser = roleRows.some((r) => r.role === "viewer");
-  let maxDuration = 600;
+  const isEndUser = isPersonalAccount(roleRows.map((r) => r.role));
+  let maxDuration = PERSONAL_MAX_SECONDS;
   let hasPaidBusinessPlan = false;
 
   if (!isEndUser) {
@@ -204,6 +205,9 @@ export async function publishVideo(accountId: string, input: PublishVideoInput):
     return { outcome: "invalid", reason: "Setting a Rent or Buy price requires an active paid Business or Enterprise plan." };
   }
 
+  if (isEndUser && probe.durationSeconds > maxDuration) {
+    return { outcome: "invalid", reason: PERSONAL_TOO_LONG };
+  }
   if (probe.durationSeconds > maxDuration) {
     return { outcome: "invalid", reason: `Video duration exceeds the maximum allowed limit of ${Math.round(maxDuration / 60)} minutes for your plan.` };
   }

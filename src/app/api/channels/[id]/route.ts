@@ -7,6 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getChannelById } from "@/lib/server/catalogue";
 import { isChannelMember, updateOrganization, type ChannelSettingsPatch } from "@/lib/server/channelSettings";
 import { getRequestAccount } from "@/lib/server/rbac";
+import { channelCanEarn } from "@/lib/server/earning";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (!channel) {
       return NextResponse.json({ error: "Channel not found." }, { status: 404 });
     }
-    return NextResponse.json(channel);
+    return NextResponse.json({ ...channel, canEarn: await channelCanEarn(channel.id) });
   } catch (err) {
     console.error(`GET /api/channels/${id} failed`, err);
     return NextResponse.json({ error: "Failed to load channel." }, { status: 500 });

@@ -176,13 +176,15 @@ export function ChannelClient() {
                 >
                   {following ? "Following" : "Follow"}
                 </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => setTipModalOpen(true)}
-                >
-                  <IconHeart className="mr-1 size-4 fill-current text-accent" />
-                  Tip / Patron
-                </Button>
+                {channel.canEarn !== false ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setTipModalOpen(true)}
+                  >
+                    <IconHeart className="mr-1 size-4 fill-current text-accent" />
+                    Tip / Patron
+                  </Button>
+                ) : null}
               </>
             )}
             {liveNow ? (

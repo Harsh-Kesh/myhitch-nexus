@@ -6,6 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createUploadUrl } from "@/lib/server/videoPublishing";
 import { getRequestAccount } from "@/lib/server/rbac";
 import { listRealSubscriptions } from "@/lib/server/subscriptions";
+import { isPersonalAccount, PERSONAL_MAX_SECONDS, PERSONAL_TOO_LONG } from "@/lib/accountKind";
 
 interface CreateUploadBody {
   channelId?: string;
@@ -33,8 +34,10 @@ export async function POST(request: NextRequest) {
   }
 
   // Duration validation based on plan/role
-  const isEndUser = account.roles.includes("viewer");
-  let maxDuration = 600; // 10 mins for End User (viewer)
+  // A personal account (viewer only, accountKind.ts) — not every account holding viewer,
+  // since roles are additive and a business can hold viewer too.
+  const isEndUser = isPersonalAccount(account.roles);
+  let maxDuration = PERSONAL_MAX_SECONDS;
 
   if (!isEndUser) {
     const subs = await listRealSubscriptions(account.id);
@@ -42,6 +45,9 @@ export async function POST(request: NextRequest) {
     maxDuration = hasPaidBusinessPlan ? Infinity : 1200; // Unlimited for Paid Business, 20 mins for Free Creator
   }
 
+  if (isEndUser && body.durationSeconds !== undefined && body.durationSeconds > maxDuration) {
+    return NextResponse.json({ error: PERSONAL_TOO_LONG, code: "personal_too_long" }, { status: 400 });
+  }
   if (body.durationSeconds !== undefined && body.durationSeconds > maxDuration) {
     return NextResponse.json(
       { error: `Video duration exceeds the maximum allowed limit of ${Math.round(maxDuration / 60)} minutes for your plan.` },

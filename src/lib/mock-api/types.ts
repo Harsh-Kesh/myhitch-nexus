@@ -293,6 +293,9 @@ export interface Channel {
   /** Organisation verification state, driven from /admin/organisations. */
   verificationStatus: "unverified" | "pending" | "verified" | "rejected";
   contactEmail: string;
+  /** False for a personal account's channel, which can't earn (accountKind.ts), so it
+   * shows no Tip button. Missing (mock channels) counts as true. */
+  canEarn?: boolean;
 }
 
 export interface Series {

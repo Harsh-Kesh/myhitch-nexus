@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isPersonalAccount } from "@/lib/accountKind";
 import {
   IconBroadcast,
   IconChartHistogram,
@@ -130,7 +131,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
     {
       title: "Measure",
       items: [
-        ...(user?.roles.includes("viewer") ? [] : [
+        ...(isPersonalAccount(user?.roles) ? [] : [
           { href: "/studio/analytics", label: "Analytics", icon: <IconChartHistogram /> },
           { href: "/studio/revenue", label: "Revenue", icon: <IconCoin /> },
         ])

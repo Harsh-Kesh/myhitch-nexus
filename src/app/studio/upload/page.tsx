@@ -64,6 +64,7 @@ import type {
   VideoDraft,
 } from "@/lib/mock-api/types";
 import { cn, formatBytes } from "@/lib/utils";
+import { isPersonalAccount, PERSONAL_MAX_SECONDS } from "@/lib/accountKind";
 
 // Display-only mirror of storage.ts's MAX_MASTER_UPLOAD_BYTES (a server-only module,
 // can't be imported into a client component) — the server is what actually enforces
@@ -107,10 +108,13 @@ export default function UploadPage() {
   const { toast } = useToast();
   const { data: user } = useCurrentUser();
   const isEnterprise = Boolean(user?.roles.includes("producer"));
-  const isEndUser = Boolean(user?.roles.includes("viewer"));
+  // A personal account (accountKind.ts): posts up to 10 minutes, never earns.
+  const isEndUser = Boolean(user) && isPersonalAccount(user?.roles);
   const { data: subscriptions = [] } = useSubscriptions();
   const hasPaidBusinessPlan = subscriptions.some(s => s.status === 'active' && (s.plan === 'business' || s.plan === 'enterprise'));
-  const maxDuration = isEndUser ? 600 : hasPaidBusinessPlan ? Infinity : 1200;
+  const maxDuration = isEndUser ? PERSONAL_MAX_SECONDS : hasPaidBusinessPlan ? Infinity : 1200;
+  // Set when a personal account picks a file over its limit: shows how to post longer.
+  const [tooLongMinutes, setTooLongMinutes] = React.useState<number | null>(null);
   const { channelId: ownedChannelId } = useOwnedChannelId();
   const channelId = ownedChannelId ?? "";
   // Real channels get a real upload/publish path (this section); no channel yet (still
@@ -415,7 +419,7 @@ export default function UploadPage() {
         buyPrice: isRentBuyActive && buyPriceStr ? { amount: Math.round(parseFloat(buyPriceStr) * 100), currency: "AUD" } : undefined,
         sponsored,
         sponsorName: sponsored ? sponsorName : undefined,
-        affiliateLinks: commerceProduct
+        affiliateLinks: commerceProduct && !isEndUser
           ? [
               {
                 id: "cl_new",
@@ -558,6 +562,27 @@ export default function UploadPage() {
                           description="Audio-only — a track, an episode, a performance recording."
                         />
                       </div>
+                      {isEndUser ? (
+                        <div
+                          role={tooLongMinutes ? "alert" : undefined}
+                          className={cn(
+                            "rounded-lg border px-4 py-3 text-sm",
+                            tooLongMinutes ? "border-danger/50 bg-danger/10 text-fg" : "border-border bg-surface-2 text-fg-muted",
+                          )}
+                        >
+                          <p className="font-medium text-fg">
+                            {tooLongMinutes
+                              ? `This video is about ${tooLongMinutes} minutes. Posts from a personal account can be up to 10 minutes.`
+                              : "Posts from a personal account can be up to 10 minutes, and don't earn money."}
+                          </p>
+                          <p className="mt-1">
+                            For longer videos and earnings, open a MYHitch Business account, get it verified, and choose the Business plan.
+                          </p>
+                          <Button size="xs" variant={tooLongMinutes ? "primary" : "secondary"} className="mt-2" href="/plans/">
+                            See the Business plan
+                          </Button>
+                        </div>
+                      ) : null}
                       <div
                         onDragOver={(event) => {
                           event.preventDefault();
@@ -568,7 +593,28 @@ export default function UploadPage() {
                           event.preventDefault();
                           setDragging(false);
                           const dropped = event.dataTransfer.files?.[0];
-                          if (dropped) startUpload({ name: dropped.name, size: dropped.size, file: dropped });
+                          if (!dropped) return;
+                          if (!Number.isFinite(maxDuration)) {
+                            startUpload({ name: dropped.name, size: dropped.size, file: dropped });
+                            return;
+                          }
+                          const url = URL.createObjectURL(dropped);
+                          const el = document.createElement(kind === "audio" ? "audio" : "video");
+                          el.onloadedmetadata = () => {
+                            URL.revokeObjectURL(url);
+                            if (el.duration > maxDuration) {
+                              setTooLongMinutes(Math.ceil(el.duration / 60));
+                              return;
+                            }
+                            setTooLongMinutes(null);
+                            startUpload({ name: dropped.name, size: dropped.size, file: dropped });
+                          };
+                          // Its length is checked again when it's published.
+                          el.onerror = () => {
+                            URL.revokeObjectURL(url);
+                            startUpload({ name: dropped.name, size: dropped.size, file: dropped });
+                          };
+                          el.src = url;
                         }}
                         className={cn(
                           "rounded-lg border-2 border-dashed px-6 py-14 text-center transition-colors",
@@ -619,14 +665,19 @@ export default function UploadPage() {
                               el.onloadedmetadata = () => {
                                 URL.revokeObjectURL(url);
                                 if (el.duration > maxDuration) {
-                                  toast({
-                                    title: "Video is too long",
-                                    description: `Your plan allows a maximum duration of ${Math.round(maxDuration / 60)} minutes.`,
-                                    tone: "error",
-                                  });
+                                  if (isEndUser) {
+                                    setTooLongMinutes(Math.ceil(el.duration / 60));
+                                  } else {
+                                    toast({
+                                      title: "Video is too long",
+                                      description: `Your plan allows a maximum duration of ${Math.round(maxDuration / 60)} minutes.`,
+                                      tone: "error",
+                                    });
+                                  }
                                   event.target.value = "";
                                   return;
                                 }
+                                setTooLongMinutes(null);
                                 startUpload({ name: picked.name, size: picked.size, file: picked });
                               };
                               el.onerror = () => {
@@ -1317,7 +1368,9 @@ export default function UploadPage() {
                                     Standard Distribution
                                   </span>
                                   <span className="mt-0.5 block text-xs text-fg-muted">
-                                    Free for everyone with Ads, Ad-free for Premium users. You earn revenue from both.
+                                    {isEndUser
+                                      ? "Free for everyone. Posts from a personal account don't earn money."
+                                      : "Free for everyone with Ads, Ad-free for Premium users. You earn revenue from both."}
                                   </span>
                                 </span>
                             </label>
@@ -1394,6 +1447,7 @@ export default function UploadPage() {
                         ) : null}
                       </div>
 
+                      {!isEndUser ? (
                       <div className="border-t border-border pt-5">
                         <p className="text-sm font-medium text-fg">
                           Commerce link (optional)
@@ -1423,6 +1477,7 @@ export default function UploadPage() {
                           </Field>
                         </div>
                       </div>
+                      ) : null}
 
                       <div className="border-t border-border pt-5">
                         <p className="text-sm font-medium text-fg">Organise</p>
