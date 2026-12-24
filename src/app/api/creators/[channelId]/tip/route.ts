@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { channelCanEarn } from "@/lib/server/earning";
 import { z } from "zod";
 import { getRequestAccount } from "@/lib/server/rbac";
 import { createTipCheckoutSession } from "@/lib/server/tipping";
@@ -62,6 +63,11 @@ export async function POST(
         { status: 400 },
       );
     }
+  }
+
+  // A personal account's channel can't earn, tips included (accountKind.ts).
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(channelId) && !(await channelCanEarn(channelId))) {
+    return NextResponse.json({ error: "This channel doesn't take tips.", code: "personal_cannot_earn" }, { status: 403 });
   }
 
   try {

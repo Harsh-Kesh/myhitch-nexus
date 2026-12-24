@@ -505,21 +505,23 @@ export function SiteHeader() {
                 <MenuItem href="/plans" icon={<IconStarFilled />}>
                   Plans &amp; pricing
                 </MenuItem>
-                {user.roles.some((role) =>
+                {hasChannel || user.roles.some((role) =>
                   ["creator", "business", "advertiser", "moderator", "finance-admin", "super-admin"].includes(role),
                 ) ? (
                   <>
                     <MenuSeparator />
                     <MenuLabel>Workspaces</MenuLabel>
+                    {/* Every account with a channel posts from the Studio, personal accounts
+                        included (they got here only through Upload before). */}
+                    {hasChannel || user.roles.includes("creator") ? (
+                      <MenuItem href="/studio/dashboard" icon={<IconLayoutGrid />}>
+                        Creator Studio
+                      </MenuItem>
+                    ) : null}
                     {user.roles.includes("creator") ? (
-                      <>
-                        <MenuItem href="/studio/dashboard" icon={<IconLayoutGrid />}>
-                          Creator Studio
-                        </MenuItem>
-                        <MenuItem href="/studio/live" icon={<IconBroadcast />}>
-                          Go live
-                        </MenuItem>
-                      </>
+                      <MenuItem href="/studio/live" icon={<IconBroadcast />}>
+                        Go live
+                      </MenuItem>
                     ) : null}
                     {user.roles.includes("business") || user.roles.includes("advertiser") ? (
                       <MenuItem href="/business/channel" icon={<IconBuildingStore />}>

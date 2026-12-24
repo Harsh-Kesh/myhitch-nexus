@@ -8,6 +8,7 @@ import "server-only";
 import { query, queryOne, withTransaction } from "./db";
 import { getFrequencyCount, incrementFrequency } from "./adFrequency";
 import { getAdRevenueSharePct } from "./commissions";
+import { channelCanEarn } from "./earning";
 import { getAdCreativePublicUrl } from "./storage";
 
 interface VideoTargetingRow {
@@ -202,7 +203,9 @@ export async function recordAdImpression(input: {
   // The real 30% ad_revenue rate (or the channel's business's own terms from NexBoard) —
   // read once, outside the row lock below, since it doesn't depend on the campaign row and
   // there's no reason to hold the lock while waiting on it.
-  const sharePct = channelId ? await getAdRevenueSharePct(channelId) : 0;
+  // A personal account's channel never earns (accountKind.ts): the whole impression is
+  // the platform's.
+  const sharePct = channelId ? ((await channelCanEarn(channelId)) ? await getAdRevenueSharePct(channelId) : 100) : 0;
 
   // check-then-act on budget was previously two separate statements outside any
   // transaction (a plain SELECT, then later an UPDATE) — under concurrent requests for

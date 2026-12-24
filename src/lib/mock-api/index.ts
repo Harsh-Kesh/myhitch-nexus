@@ -329,6 +329,7 @@ function mapRealChannel(raw: {
   links: Array<{ label: string; href: string }> | null;
   verificationStatus: Channel["verificationStatus"];
   contactEmail: string | null;
+  canEarn?: boolean;
 }): Channel {
   return {
     id: raw.id,
@@ -351,6 +352,7 @@ function mapRealChannel(raw: {
     links: raw.links ?? [],
     verificationStatus: raw.verificationStatus,
     contactEmail: raw.contactEmail ?? "",
+    canEarn: raw.canEarn !== false,
   };
 }
 
