@@ -1,6 +1,7 @@
 // Server-only. The MYHitch Business Portal's own Supabase database, read with its
 // service-role key (PORTAL_SUPABASE_URL + PORTAL_SUPABASE_SERVICE_ROLE_KEY). Shared by:
 //  - portalAccounts.ts: a business's Portal-owned Stripe connected account (wallet payouts);
+//  - portalBusiness.ts: whether the portal has approved a business (its business role on Nexus);
 //  - the "Sign in with MYHitch Business" round trip (/auth/login/ -> portal ->
 //    /auth/callback/ -> /api/auth/portal-consume/): redeeming the portal's one-time ticket.
 //
@@ -10,6 +11,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isPortalBusinessApproved, type PortalStripeFlags } from "../portalApproval";
 
 export class PortalDbError extends Error {}
 
@@ -101,4 +103,59 @@ export async function loadPortalProfile(auth0UserId: string): Promise<PortalProf
   const row = data as { email: string | null; email_verified: boolean | null } | null;
   if (!row?.email) return null;
   return { email: row.email.trim().toLowerCase(), emailVerified: row.email_verified === true };
+}
+
+export interface PortalBusiness {
+  /** The portal counts this business as approved (see portalApproval.ts). */
+  approved: boolean;
+  /** Its trading name, else its legal name. */
+  name: string | null;
+  /** Two-letter country of registration, when the portal has one in that form. */
+  country: string | null;
+}
+
+/**
+ * The portal's business registration for one Auth0 user and whether the portal counts it as
+ * approved. Null = no portal profile. Throws PortalDbError when any part can't be read, so a
+ * failed lookup is never mistaken for an approval. Reads status flags and names only.
+ */
+export async function loadPortalBusiness(auth0UserId: string): Promise<PortalBusiness | null> {
+  const db = requirePortalDb();
+  const profile = await db.from("profiles").select("id").eq("auth0_user_id", auth0UserId).maybeSingle();
+  if (profile.error) throw new PortalDbError(profile.error.message);
+  const profileId = (profile.data as { id?: string } | null)?.id;
+  if (!profileId) return null;
+
+  const [progress, business, stripe] = await Promise.all([
+    db.from("onboarding_progress").select("status").eq("profile_id", profileId).maybeSingle(),
+    db
+      .from("business_profiles")
+      .select("review_status, trading_name, legal_entity_name, country_of_registration")
+      .eq("profile_id", profileId)
+      .maybeSingle(),
+    db
+      .from("stripe_accounts")
+      .select("details_submitted, charges_enabled, requirements_due")
+      .eq("profile_id", profileId)
+      .maybeSingle(),
+  ]);
+  const failed = progress.error ?? business.error ?? stripe.error;
+  if (failed) throw new PortalDbError(failed.message);
+
+  const biz = business.data as {
+    review_status?: string | null;
+    trading_name?: string | null;
+    legal_entity_name?: string | null;
+    country_of_registration?: string | null;
+  } | null;
+  const country = biz?.country_of_registration?.trim().toUpperCase() ?? "";
+  return {
+    approved: isPortalBusinessApproved({
+      progressStatus: (progress.data as { status?: string | null } | null)?.status,
+      reviewStatus: biz?.review_status,
+      stripe: stripe.data as PortalStripeFlags | null,
+    }),
+    name: biz?.trading_name?.trim() || biz?.legal_entity_name?.trim() || null,
+    country: /^[A-Z]{2}$/.test(country) ? country : null,
+  };
 }
