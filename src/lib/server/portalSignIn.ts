@@ -12,13 +12,16 @@
 //     the person Nexus's legal documents before minting the ticket).
 //
 // The account has no Nexus password unless it already had one: it's opened through the portal.
-// No business role is granted here. The portal deliberately does not gate Nexus on business
-// approval (Nexus users are viewers, creators and business staff); the business role comes
-// from Nexus's own registration/verification or from the hub's approved-business sign-in.
+// Anyone with a MYHitch Business login can open Nexus this way (the portal doesn't gate Nexus on
+// business approval). After the account is found, portalBusiness.ts checks the portal: a business
+// the portal has approved and Stripe has verified gets the business role and a business channel,
+// on every sign-in, so an approval that came later is picked up. Everyone else stays a personal
+// account, which can post short videos but can't earn.
 import "server-only";
 import { provisionChannelForRole } from "./channelProvisioning";
 import { query, queryOne } from "./db";
 import { recordSignUpAcceptances } from "./legalAcceptance";
+import { applyPortalBusinessApproval } from "./portalBusiness";
 import { loadPortalProfile } from "./portalDb";
 import { createSession } from "./session";
 
@@ -100,6 +103,8 @@ export async function signInPortalUser(
       error: "This account has been suspended. Contact support if you think this is a mistake.",
     };
   }
+
+  await applyPortalBusinessApproval(account.id, auth0UserId);
 
   const session = await createSession(account.id, { remember: true, userAgent: meta.userAgent, ip: meta.ip });
   return {
