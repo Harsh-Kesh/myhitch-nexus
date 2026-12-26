@@ -148,7 +148,7 @@ export async function listAdminOrganisations(): Promise<AdminOrganisationRow[]> 
 export type DecideOrganisationResult = { outcome: "success" } | { outcome: "not_found" };
 
 export async function decideOrganisationVerification(
-  admin: { id: string; name: string; roles: string[] },
+  admin: { id: string | null; name: string; roles: string[] }, // id null: decided in NexBoard (nexboardAdmin.ts)
   organizationId: string,
   decision: "verified" | "rejected",
   reason: string,

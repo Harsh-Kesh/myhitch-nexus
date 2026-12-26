@@ -103,7 +103,7 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
         },
         {
           href: "/business/sponsors",
-          label: "Sponsors and partners",
+          label: "Exchange Hub",
           icon: <IconSpeakerphone />,
         },
       ],

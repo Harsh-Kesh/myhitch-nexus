@@ -13,7 +13,7 @@ fails if a field disappears or the money stops adding up.
 | Key | Header `x-api-key`, compared in constant time with `NEXBOARD_API_KEY`. Wrong or missing: `401 {"error":"Unauthorized"}`. Not set on Nexus: `501`. |
 | Envelope | `{ contract, platform: "nexus", asOf, data, meta }`, `cache-control: no-store`. Errors: `{ error }` with `400`, `401`, `404`, `501` or `500`. |
 | Log | One line per call: `[nexboard] <endpoint> <ok|refused|error> <status> <ms> ip=<client>`. Never a body or a key. |
-| Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue,Terms}.ts`, `legalDocuments.ts` (counts: in its route). |
+| Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue,Terms,Admin}.ts`, `legalDocuments.ts` (counts: in its route). |
 | Tables | `supabase/migrations/20261216150000_nexboard_standard.sql`, `20261219090000_nexboard_account_terms.sql` (apply each before deploying the code that uses it). |
 
 | Method | Path | Contract |
@@ -34,6 +34,11 @@ fails if a field disappears or the money stops adding up.
 | GET | `business-accounts` | `business_accounts_v1` |
 | POST | `business-accounts/{accountId}/terms` | `account_terms_v1` |
 | GET | `business-accounts/{accountId}/terms/{termsId}` | `account_terms_v1` |
+| GET | `review-queue` | `nexus_review_queue_v1` |
+| POST | `reviews/{type}/{id}` | `nexus_review_decision_v1` |
+| POST | `accounts/{accountId}/status` | `account_status_v1` |
+| GET | `live` | `live_streams_v1` |
+| POST | `live/{id}/intervention` | `live_intervention_v1` |
 | GET | `/api/hub/plans` | `plans_v1`, same body, checked with `HUB_API_KEY` for the MYHitch hub |
 
 ## `ping_v1`
@@ -189,6 +194,48 @@ A business is an **account** (`accountId` = `accounts.id`, the same id `subscrip
 - **Subscription**: when the terms start, every running plan subscription of the account is changed in Stripe with `proration_behavior: none`, so the new price is billed from its next renewal. A discount is a shared `percent_off`, `duration: forever` coupon (`nexus_terms_off_<bp>`); an increase is an inline price for this business at list x (1 + adj/10000), rounded to the cent. At `effectiveUntil`, or with later terms of 0, the coupon is removed and the list price restored. A subscription the business starts or changes while terms apply is priced with them. `status` stays `scheduled` until Stripe has been changed.
 - **When**: Nexus has no scheduler, so a start or end that falls later is applied at the next `GET business-accounts`, the next `GET .../terms/{termsId}` of that business, or its next `POST`. A Stripe failure is logged and retried at the next of those.
 - **Notice**: `notice: true` sends the business (its channel's business email, else the account's) the new terms through the legal notices' sender (`legalNotices.ts` `sendNoticeEmail`). Nexus has no email provider yet, so it is logged instead, `noticeSentAt` stays null, and `manualSteps` says to send it.
+
+## Admin decisions
+
+MYHitch runs Nexus admin from NexBoard; nobody signs in to Nexus admin to do it. These endpoints let NexBoard make the decisions only the Nexus admin pages could make before. Nexus carries each one out with the same code the admin pages use (`src/lib/server/nexboardAdmin.ts`), and writes it to the admin **Audit logs** page as actor "MYHitch (NexBoard)". Rules: `src/lib/nexboard/adminRules.ts`, tested in `tests/nexboard-admin.test.mjs`.
+
+Already through NexBoard elsewhere: reports and copyright claims (legal matters), commission rates (plan changes), business fees and prices (account terms). Payouts need no decision: Stripe pays them, and the admin pages only show them. Refunds stay with the admin Finance page, because they move money.
+
+A decision Nexus can't carry out is a `200` with `status: "refused"` and a `refusal` code, like `legal_decision_v1`. A `400` is a body that isn't a decision; a `404` is an unknown item, type, account or stream (or an id that isn't one). Only an item still waiting is decided, so a retried call never decides twice: it comes back `refused`, `not_waiting`.
+
+### `nexus_review_queue_v1` (`GET review-queue`)
+
+`data.items[]`, oldest first within each type, at most 500 of each; `meta.total`. Each item: `type`, `id`, `fingerprint` (md5 of type, id, title and fields: changes when the item does), `title`, `channel {id, name}` (null when there is none), `submittedAt`, `priority` (`low`, `normal`, `high`, `urgent`), `decisions[]` (what may be sent for it), `fields`:
+
+| type | Waiting when | fields |
+|---|---|---|
+| `moderation` | an open `moderation_queue` item in queue `pending-review` (a held comment, a video or a live stream sent for review) | `kind` (`video`, `comment`, `live`), `targetId`, `videoTitle`; for a comment also `text` and `heldReason` (the one place a person's own words are sent: the comment can't be judged without them) |
+| `campaign` | an ad campaign with `status = 'pending'` | `objective`, `budgetCents`, `currency`, `startDate`, `endDate`, `creatives`, `creativesWithAsset` |
+| `organisation` | a channel with `verification_status = 'pending'` | `organisationType`, `legalName`, `tradingName`, `entityType`, `country`, `abnCheck` (the ABN Lookup result), `abnRegisteredName`. Never the ABN itself. |
+| `enterprise` | a channel with `enterprise_status = 'pending'` | `country` |
+
+### `nexus_review_decision_v1` (`POST reviews/{type}/{id}`)
+
+Body: `{ status: "approved" | "rejected", reasons: [...] }`. `reasons`: up to 10 sentences of up to 500 characters; at least one for a rejection. They are kept with the decision.
+
+- `moderation`: optional `action`, which must go with `status`: `approve` (approved); `reject`, `remove`, `restrict`, `age-restrict`, `request-changes` (rejected). Default `approve` / `reject`. Optional `issueStrike: true` on a rejection gives the owner a community strike (the admin strike ladder, which suspends at its limit). A live stream takes `approve`, `remove` or `age-restrict` only, else `refused`, `not_supported`.
+- `campaign`: approved starts it and approves every ad with an uploaded file; with none, `refused`, `no_creative_with_asset`. Rejected stops it.
+- `organisation`: approved = verified, rejected = verification rejected.
+- `enterprise`: approved needs `priceCents` (whole cents above 0) and `interval` (`month` or `year`). The channel becomes Enterprise, awaiting the customer's payment of that price; rejected closes the application.
+
+`data`: `{ status: "carried_out", type, id, decision, auditId? }` or `{ status: "refused", type, id, refusal, message }`.
+
+### `account_status_v1` (`POST accounts/{accountId}/status`)
+
+Body `{ status: "suspended" | "active", reason }` (reason 8 to 1000 characters). Suspending ends every session of the account at once; `active` lifts a suspension. `data`: `{ status: "carried_out", accountId, accountStatus }`, or `refused` with `staff_account` (a MYHitch staff account: changed from Nexus admin only) or `closed_account`. `accountId` is the one in `business_accounts_v1`, `subscriptions_v1` and legal matter parties.
+
+### `live_streams_v1` (`GET live`)
+
+`data.items[]`, streams live now or scheduled, live first, at most 500: `id`, `title`, `status`, `channel {id, name}`, `scheduledStart`, `startedAt`, `chatEnabled`, `minAgeRating`, `openIncidents` (open reports on it, which come through legal matters). `meta.total`.
+
+### `live_intervention_v1` (`POST live/{id}/intervention`)
+
+Body `{ action, reason }` (reason 8 to 1000 characters). `action`: `terminate` (ends it), `disable-chat`, `age-gate` (18+), `warn` (a notification to the channel's members with the reason). The same actions as the admin Live page, through the same code. `data`: `{ status: "carried_out", streamId, action }`, or `refused`, `not_live` for a stream that already ended.
 
 ## Environment
 
