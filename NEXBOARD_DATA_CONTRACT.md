@@ -14,7 +14,7 @@ fails if a field disappears or the money stops adding up.
 | Envelope | `{ contract, platform: "nexus", asOf, data, meta }`, `cache-control: no-store`. Errors: `{ error }` with `400`, `401`, `404`, `501` or `500`. |
 | Log | One line per call: `[nexboard] <endpoint> <ok|refused|error> <status> <ms> ip=<client>`. Never a body or a key. |
 | Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue,Terms,Admin}.ts`, `legalDocuments.ts` (counts: in its route). |
-| Tables | `supabase/migrations/20261216150000_nexboard_standard.sql`, `20261219090000_nexboard_account_terms.sql` (apply each before deploying the code that uses it). |
+| Tables | `supabase/migrations/20261216150000_nexboard_standard.sql`, `20261219090000_nexboard_account_terms.sql`, `20261227000001_nexboard_plan_prices.sql` (apply each before deploying the code that uses it). |
 
 | Method | Path | Contract |
 |---|---|---|
@@ -54,7 +54,7 @@ Every item has: `id`, `kind`, `name`, `description`, `country` (`AU`), `currency
 | id | kind | basis | Source |
 |---|---|---|---|
 | `free`, `creator` | plan | free | `src/lib/planCatalog.ts` `PLAN_TEXT` |
-| `premium_month`, `premium_year`, `family_month`, `business_month`, `business_year` | plan | period | `PLAN_CATALOG` prices (cents), `PLAN_TEXT` wording. The pricing page, checkout and this endpoint read the same constant. |
+| `premium_month`, `premium_year`, `family_month`, `business_month`, `business_year` | plan | period | The price in effect (`src/lib/server/planPrices.ts`): the newest `plan_prices` row NexBoard set whose `effective_from` has passed, else `PLAN_CATALOG`. `effectiveFrom` is that row's. `PLAN_TEXT` wording. The pricing page, checkout, the MYHitch app (`/api/hub/plans`) and this endpoint read the same price. |
 | `enterprise` | plan | quote | Priced per organisation (`organizations.enterprise_price_minor`) |
 | `commission_purchase_rental`, `commission_ppv`, `commission_ad_revenue` | commission | percent | `commission_rates`, the rate in effect now (`rateBp` = percent × 100) |
 | `commission_membership` | commission | percent | `commission_rates`; `status: legacy` (channel memberships are retired) |
@@ -69,9 +69,13 @@ Per-video rent/buy/PPV prices are set by each creator (`video_pricing`), not by 
 Body and answer exactly as the standard. On Nexus:
 
 - `update` of `rateBp` on a switchable commission: **applied for real**. A new `commission_rates` row is written from `effectiveFrom` (never earlier than now, so no past sale is re-priced). Later `effectiveFrom`: `status: scheduled`; it takes effect at that time by itself (every sale picks the rate in effect at its own time), and the GET answers `applied` from then. `rateBp` must be a whole percent (a multiple of 100) from 0 to 10000, else `invalid_value`.
-- Any change to a plan (price, name, features), to `tip_platform_fee`, any `add` or `retire`: `refused`, `needs_development` (prices and wording are code, billed through Stripe inline prices).
+- `update` of `amountCents` on a plan with a fixed price (`premium_month`, `premium_year`, `family_month`, `business_month`, `business_year`): **applied for real**. A new `plan_prices` row from `effectiveFrom` (never earlier than now); from then the pricing page, every page that names the price, checkout, the app and `plans_v1` all use it. A later `effectiveFrom` is `scheduled` and starts by itself. `amountCents` must be whole cents from 100 to 1000000 ($1 to $10,000), else `invalid_value`. Billed with inline Stripe `price_data`, so nothing changes in Stripe for new customers.
+  - `existingCustomers: keep` (the default): existing subscribers keep the price they pay.
+  - `existingCustomers: move_at_renewal`: every subscriber on that plan and interval (not those already cancelling) is listed in `nexboard_plan_moves` and emailed (Resend, `planMoveMail`: old and new price, the earliest day it applies, a link to cancel). 30 days after their email, and never before the price starts, their Stripe subscription is changed with `proration_behavior: none`, so the new price is billed from their next renewal (with the business's own terms, if any). A failed email is tried again up to 5 times; nobody moves before being told. A subscription that ended or changed plan meanwhile is left alone. Nexus has no scheduler: emails and moves run at each `GET plans`, `GET plans/changes/{changeId}` and `POST plans/changes`. `affectedCustomers` counts them; with no email key `manualSteps` says how many haven't been told.
+  - Business terms that end later reset a subscription to the list price in effect then.
+- Any other change to a plan (name, features, `trialDays`, Enterprise), to `tip_platform_fee`, any `add` or `retire`: `refused`, `needs_development` (wording is code).
 - `commission_membership`: `not_active`. Unknown item: `unknown_item`; a field that isn't a `plans_v1` field: `unknown_field`.
-- `affectedCustomers` is 0 (a commission is per sale), `manualSteps` `[]`. Kept in `nexboard_plan_changes`; the same `changeId` with other details is a `400`.
+- `affectedCustomers`: 0 for a commission (per sale) or a `keep` price change. Kept in `nexboard_plan_changes`; the same `changeId` with other details is a `400`.
 
 ## Legal documents
 
@@ -83,7 +87,7 @@ Nexus shows documents whose `platform` is `nexus` or `group` (or `group: true`),
 
 `POST legal/notices/run` (`legal_notices_run_v1`): the notice of a change. A scheduled job calls it (Nexus has no scheduler); storing a document never sends mail. A version is due when Nexus shows it, `noticeDays > 0`, it has a `summaryOfChanges` and its `effectiveFrom` has not passed. Every account made before the version arrived and not closed (for `creator_agreement` and `media_licensing`, only accounts with a role other than viewer) is emailed `summaryOfChanges`, the date and the page, once per address per version. `legal_notices` records each address (`sending`, `sent`, `failed`); a row is claimed before its email goes, so a retry or two runs at once never email twice; failed sends retry up to 5 times; 200 a run. `data`: `{ versions, sent, failed, late, waiting }`. **Nexus has no email provider yet**: `sendNoticeEmail` in `src/lib/server/legalNotices.ts` is the one place to wire one; until then nothing is sent or recorded and `waiting` counts the accounts still to be told.
 
-Plan-change notices (`existingCustomers: "move_at_renewal"`) do not apply: the only changes Nexus applies are commission rates, charged per sale, so no customer renews onto anything.
+Plan-change notices (`existingCustomers: "move_at_renewal"`) are sent by the plan change itself (see `plan_change_v1`), not by this run.
 
 `GET legal/acceptances` (`legal_acceptances_v1`): `items[]` `{ documentId, version, accountsInScope, accepted, pending, lastAcceptedAt }` for each started version of a shown document whose `acceptance` isn't `none`. In scope: accounts not closed, created at or after `effectiveFrom` (or every account for `everyone_at_next_sign_in`); `creator_agreement` and `media_licensing` only accounts with a role other than viewer. Only the live version has `pending`.
 

@@ -21,7 +21,8 @@ import { applyTermsToSubscriptions } from "./subscriptions";
 import { readCatalogue } from "./nexboardPlans";
 import { loadSubscriptions } from "./nexboardRevenue";
 import { sendNoticeEmail } from "./legalNotices";
-import { PLAN_CATALOG, type PlanId } from "@/lib/planCatalog";
+import { readPlanPrices } from "./planPrices";
+import type { PlanPrices } from "@/lib/planCatalog";
 import { countryOf, TEST_OR_STAFF_EMAIL } from "@/lib/nexboard/countRules";
 import type { SendNotice } from "@/lib/nexboard/legalRules";
 import {
@@ -63,17 +64,17 @@ function businessRows(accountId: string | null = null) {
 const emailHash = (email: string | null) =>
   email?.trim() ? createHash("sha256").update(email.trim().toLowerCase()).digest("hex") : null;
 
-/** A plan's list price: the catalogue's, or Enterprise's agreed price. */
-function listCents(itemId: string, enterprise: number | null, charged: number): number {
+/** A plan's list price: the price in effect now, or Enterprise's agreed price. */
+function listCents(itemId: string, enterprise: number | null, charged: number, prices: PlanPrices): number {
   if (itemId === "enterprise") return enterprise ?? charged;
-  const [plan, interval] = itemId.split("_") as [PlanId, "month" | "year"];
-  return PLAN_CATALOG[plan]?.prices[interval] ?? charged;
+  const [plan, interval] = itemId.split("_") as [keyof PlanPrices, "month" | "year"];
+  return prices[plan]?.[interval] ?? charged;
 }
 
 /** business_accounts_v1: every business, by accountId. Terms whose time has come are applied first. */
 export async function loadBusinessAccounts() {
   await runDueTerms();
-  const [rows, subs, catalogue] = await Promise.all([businessRows(), loadSubscriptions(), readCatalogue()]);
+  const [rows, subs, catalogue, { prices }] = await Promise.all([businessRows(), loadSubscriptions(), readCatalogue(), readPlanPrices()]);
   const terms = await loadAccountTerms(rows.map((r) => r.account_id));
   const fees = catalogue
     .filter((i) => i.kind === "commission" && i.status === "active" && i.basis === "percent")
@@ -87,7 +88,7 @@ export async function loadBusinessAccounts() {
         status: r.status, createdAt: r.created_at.toISOString(),
         subscriptions: subs
           .filter((s) => s.accountId === r.account_id && s.status !== "ended")
-          .map((s) => ({ ...s, listAmountCents: listCents(s.itemId, r.enterprise_price_minor, s.amountCents) })),
+          .map((s) => ({ ...s, listAmountCents: listCents(s.itemId, r.enterprise_price_minor, s.amountCents, prices) })),
         terms: terms.get(r.account_id) ?? [],
       };
       return businessAccount(b, fees, now);

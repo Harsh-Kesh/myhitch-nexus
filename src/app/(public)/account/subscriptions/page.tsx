@@ -14,7 +14,7 @@ import { looksLikeRealId } from "@/lib/mock-api";
 import { useCancelSubscription, useChannel, useCurrentUser, useResumeSubscription, useSubscriptions } from "@/lib/mock-api/hooks";
 import type { Subscription } from "@/lib/mock-api/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { PLAN_CATALOG } from "@/lib/planCatalog";
+import { usePlanPrices } from "@/lib/planPricesClient";
 
 const STATUS_TONE: Record<Subscription["status"], "published" | "archived" | "danger"> = {
   active: "published",
@@ -23,6 +23,7 @@ const STATUS_TONE: Record<Subscription["status"], "published" | "archived" | "da
 };
 
 export default function SubscriptionsPage() {
+  const planPrices = usePlanPrices();
   const { data: user } = useCurrentUser();
   const isRealAccount = Boolean(user?.id && looksLikeRealId(user.id));
   const { data: subscriptions = [], isLoading } = useSubscriptions();
@@ -107,7 +108,7 @@ export default function SubscriptionsPage() {
       return {
         name: "Nexus Business Plan",
         interval: "monthly" as const,
-        amount: PLAN_CATALOG.business.prices.month!,
+        amount: planPrices.business.month!,
         currency: "AUD",
         renewsAt: null,
         benefits: [
@@ -156,7 +157,7 @@ export default function SubscriptionsPage() {
       notSubscribed: false,
       isActiveSubscription: false,
     };
-  }, [subscriptions, user]);
+  }, [subscriptions, user, planPrices.business.month]);
 
   if (isLoading) return <RailSkeleton count={3} />;
 

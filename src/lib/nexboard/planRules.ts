@@ -4,10 +4,10 @@
 // stores changes.
 //
 // What NexBoard can change by itself: the rate of a commission (commission_rates, a
-// table checkout and payouts already read at each sale's time). Plan prices, names and
-// features live in code (lib/planCatalog.ts) and are billed with inline Stripe
-// price_data, and the tip fee is set in tipping.ts: those are refused with
-// needs_development.
+// table checkout and payouts already read at each sale's time) and the price of a plan
+// with a fixed price (plan_prices, read by the pricing page, checkout and the hub through
+// server/planPrices.ts). Plan names and features live in code (lib/planCatalog.ts), and
+// the tip fee is set in tipping.ts: those are refused with needs_development.
 import { createHash } from "node:crypto";
 
 export type Item = {
@@ -38,8 +38,10 @@ export type Item = {
 
 type PlanText = { name: string; tagline: string; benefits: string[] };
 export type CatalogueIn = {
-  /** lib/planCatalog.ts PLAN_CATALOG */
+  /** lib/planCatalog.ts PLAN_CATALOG, with the prices in effect now (server/planPrices.ts) */
   plans: Record<"premium" | "family" | "business" | "enterprise", { productName: string; currency: string; prices: { month?: number; year?: number } }>;
+  /** When each plan item's price took effect, by item id (`premium_month`), when NexBoard set it. */
+  priceFrom?: Record<string, string>;
   /** lib/planCatalog.ts PLAN_TEXT */
   text: Record<"free" | "premium" | "family" | "creator" | "business" | "enterprise", PlanText>;
   /** The commission rate in effect now for each commission_rates scope. */
@@ -59,11 +61,27 @@ const COMMISSIONS: Record<string, { name: string; description: string; unit: str
   membership: { name: "Commission on channel memberships", description: "MYHitch's share of a channel membership payment. Channel memberships are retired.", unit: "membership_payment", soldVia: ["stripe"], status: "legacy" },
 };
 
-/** What NexBoard can change by itself, by item. */
+/** What NexBoard can change by itself: a commission's rate, a fixed-price plan's price. */
 export const SWITCHABLE_FIELDS = ["rateBp"];
+export const PLAN_SWITCHABLE_FIELDS = ["amountCents"];
+/** A plan price NexBoard can set, in cents: $1 to $10,000 (the plan_prices check). */
+export const PLAN_PRICE_MIN_CENTS = 100;
+export const PLAN_PRICE_MAX_CENTS = 1_000_000;
 
 export const switchable = (items: Item[]) =>
-  Object.fromEntries(items.map((i) => [i.id, i.kind === "commission" && i.id !== "tip_platform_fee" && i.status === "active" ? SWITCHABLE_FIELDS : []]));
+  Object.fromEntries(items.map((i) => [
+    i.id,
+    i.status !== "active" ? []
+      : i.kind === "commission" && i.id !== "tip_platform_fee" ? SWITCHABLE_FIELDS
+      : i.kind === "plan" && i.basis === "period" ? PLAN_SWITCHABLE_FIELDS
+      : [],
+  ]));
+
+/** The plan and interval of a fixed-price plan item (`premium_month`), or null. */
+export function planOfItem(itemId: string): { plan: "premium" | "family" | "business"; interval: "month" | "year" } | null {
+  const m = /^(premium|family|business)_(month|year)$/.exec(itemId);
+  return m ? { plan: m[1] as "premium" | "family" | "business", interval: m[2] as "month" | "year" } : null;
+}
 
 export function catalogueItems(c: CatalogueIn): Item[] {
   const base = {
@@ -83,6 +101,7 @@ export function catalogueItems(c: CatalogueIn): Item[] {
       items.push(plan(`${id}_${interval}`, c.text[id], {
         name: `${c.text[id].name} (${interval === "month" ? "monthly" : "yearly"})`,
         currency: c.plans[id].currency.toUpperCase(), basis: "period", interval, amountCents: cents, soldVia: ["stripe"],
+        effectiveFrom: c.priceFrom?.[`${id}_${interval}`] ?? PLANS_FROM,
         limits: id === "family" ? { profiles: 5 } : id === "business" ? { employees: 5 } : {},
       }));
     }
@@ -176,6 +195,13 @@ export function refusal(change: PriceChange, item: Item | undefined, allowed: st
       reason: `${item.name}: ${locked.join(", ")} ${locked.length > 1 ? "are" : "is"} set in Nexus's code${item.kind === "plan" ? " and billed through Stripe" : ""}, so changing ${locked.length > 1 ? "them" : "it"} needs development work.`,
     };
   }
+  if ("amountCents" in change.changes) {
+    const cents = change.changes.amountCents;
+    if (typeof cents !== "number" || !Number.isInteger(cents) || cents < PLAN_PRICE_MIN_CENTS || cents > PLAN_PRICE_MAX_CENTS) {
+      return { code: "invalid_value", reason: `amountCents must be whole cents from ${PLAN_PRICE_MIN_CENTS} to ${PLAN_PRICE_MAX_CENTS} ($1 to $10,000).` };
+    }
+    return null;
+  }
   const bp = change.changes.rateBp;
   if (typeof bp !== "number" || !Number.isInteger(bp) || bp < 0 || bp > 10_000 || bp % 100 !== 0) {
     return { code: "invalid_value", reason: "rateBp must be whole percent in basis points: 0 to 10000, a multiple of 100 (Nexus stores commission in whole percent)." };
@@ -188,4 +214,43 @@ export function sameChange(a: PriceChange, b: PriceChange): boolean {
   const sorted = (v: unknown): unknown =>
     Array.isArray(v) ? v.map(sorted) : isObject(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
   return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}
+
+// --- Moving existing subscribers to a new plan price ---------------------------------------
+
+/** existingCustomers "move_at_renewal": a subscriber moves at the first renewal at least this
+ * many days after Nexus emailed them (the standard). */
+export const MOVE_NOTICE_DAYS = 30;
+
+/** When a subscriber emailed at `noticeAt` is moved to the new price: 30 days after the email,
+ * never before the price itself starts. Stripe then bills it from the next renewal. */
+export function moveAt(noticeAt: string, effectiveFrom: string): string {
+  return new Date(Math.max(Date.parse(noticeAt) + MOVE_NOTICE_DAYS * 86_400_000, Date.parse(effectiveFrom))).toISOString();
+}
+
+const SYDNEY_DAY = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", day: "numeric", month: "long", year: "numeric" });
+const aud = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+
+/** The email that tells a subscriber their plan's price is changing. */
+export function planMoveMail(p: {
+  planName: string;
+  interval: "month" | "year";
+  fromCents: number;
+  toCents: number;
+  noticeAt: string;
+  effectiveFrom: string;
+  accountUrl: string;
+}): { subject: string; text: string; html: string } {
+  const per = p.interval === "month" ? "a month" : "a year";
+  const day = SYDNEY_DAY.format(new Date(moveAt(p.noticeAt, p.effectiveFrom)));
+  const lines = [
+    `The price of ${p.planName} is changing from ${aud(p.fromCents)} to ${aud(p.toCents)} ${per}.`,
+    `Your subscription moves to the new price at your first renewal on or after ${day}. Until then you keep paying ${aud(p.fromCents)} ${per}.`,
+    `If you'd rather not continue, you can cancel at any time before then in Account, Subscriptions: ${p.accountUrl}`,
+  ];
+  return {
+    subject: `Your ${p.planName} price is changing`,
+    text: `${lines.join("\n\n")}\n`,
+    html: lines.map((l) => `<p>${l.replace(p.accountUrl, `<a href="${p.accountUrl}">${p.accountUrl}</a>`)}</p>`).join(""),
+  };
 }

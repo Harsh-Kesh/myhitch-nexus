@@ -5,7 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { paymentRows, planItemId, parsePaging, sinceSorted, subscriptionRows } from "../src/lib/nexboard/revenueRows.ts";
-import { catalogueItems, plansData, parseChange, refusal, sameChange, switchable } from "../src/lib/nexboard/planRules.ts";
+import {
+  catalogueItems, moveAt, planMoveMail, planOfItem, plansData, parseChange, refusal, sameChange, switchable,
+} from "../src/lib/nexboard/planRules.ts";
 import {
   copyrightMatter, documentsOf, handTyped, listed, matterItem, noticeDue, noticeEmail, noticeLate, noticeRecipients, pagePath, parseDecision,
   parseDocument, reportMatter, runNotices, statusOf,
@@ -105,7 +107,7 @@ test("subscriptions: every field, Nexus statuses mapped, never-paid ones left ou
 
 // --- plans_v1 / plan_change_v1 -------------------------------------------------
 
-const items = catalogueItems({
+const catalogueIn = {
   plans: PLAN_CATALOG, text: PLAN_TEXT, tipBp: TIP_PLATFORM_FEE_BP, termsUrl: "https://example.test/terms/",
   rates: [
     { scope: "purchase_rental", pct: 30, effectiveFrom: "2025-01-01T00:00:00Z" },
@@ -113,7 +115,8 @@ const items = catalogueItems({
     { scope: "membership", pct: 15, effectiveFrom: "2026-09-01T00:00:00Z" },
     { scope: "ad_revenue", pct: 30, effectiveFrom: "2026-09-25T00:00:00Z" },
   ],
-});
+};
+const items = catalogueItems(catalogueIn);
 const ITEM_FIELDS = ["id", "kind", "name", "description", "country", "currency", "basis", "interval", "amountCents", "rateBp", "unit", "minCents",
   "maxCents", "tax", "trialDays", "features", "limits", "effectiveFrom", "status", "termsUrl", "soldVia", "storeProductIds", "stripe"];
 
@@ -130,13 +133,16 @@ test("plans: every item has every field, prices come from the one catalogue", ()
   assert.equal(byId.commission_membership.status, "legacy");
   assert.ok(items.every((i) => /^[a-z0-9_]+$/.test(i.id)));
   assert.deepEqual(data.switchable.commission_ppv, ["rateBp"]);
-  assert.deepEqual(data.switchable.premium_month, []);
+  assert.deepEqual(data.switchable.premium_month, ["amountCents"]);
+  assert.deepEqual(data.switchable.business_year, ["amountCents"]);
+  assert.deepEqual(data.switchable.free, []);
+  assert.deepEqual(data.switchable.enterprise, []);
   assert.deepEqual(data.switchable.tip_platform_fee, []);
   // the version moves when an item does
   assert.notEqual(plansData(items.map((i) => (i.id === "commission_ppv" ? { ...i, rateBp: 2000 } : i))).catalogueVersion, data.catalogueVersion);
 });
 
-test("plan changes: commissions apply, code prices need development, bad bodies are 400s", () => {
+test("plan changes: commissions and plan prices apply, wording needs development, bad bodies are 400s", () => {
   const sw = switchable(items);
   const check = (body) => {
     const p = parseChange(body);
@@ -145,7 +151,17 @@ test("plan changes: commissions apply, code prices need development, bad bodies 
   };
   assert.equal(check({ changeId: "c1", itemId: "commission_ppv", changes: { rateBp: 2000 } }), "ok");
   assert.equal(check({ changeId: "c2", itemId: "commission_ppv", changes: { rateBp: 2050 } }), "invalid_value");
-  assert.equal(check({ changeId: "c3", itemId: "premium_month", changes: { amountCents: 1099 } }), "needs_development");
+  assert.equal(check({ changeId: "c3", itemId: "premium_month", changes: { amountCents: 1099 } }), "ok");
+  assert.equal(check({ changeId: "c3b", itemId: "business_month", changes: { amountCents: 3900 }, existingCustomers: "move_at_renewal" }), "ok");
+  assert.equal(check({ changeId: "c3c", itemId: "premium_month", changes: { amountCents: 10.5 } }), "invalid_value");
+  assert.equal(check({ changeId: "c3d", itemId: "premium_month", changes: { amountCents: 99 } }), "invalid_value");
+  assert.equal(check({ changeId: "c3e", itemId: "premium_month", changes: { amountCents: 1_000_001 } }), "invalid_value");
+  assert.equal(check({ changeId: "c3f", itemId: "premium_month", changes: { amountCents: "999" } }), "invalid_value");
+  assert.equal(check({ changeId: "c3g", itemId: "premium_month", changes: { name: "Nexus Plus" } }), "needs_development");
+  assert.equal(check({ changeId: "c3h", itemId: "premium_month", changes: { amountCents: 1099, features: [] } }), "needs_development");
+  assert.equal(check({ changeId: "c3i", itemId: "enterprise", changes: { amountCents: 100000 } }), "needs_development");
+  assert.equal(check({ changeId: "c3j", itemId: "free", changes: { amountCents: 500 } }), "needs_development");
+  assert.equal(check({ changeId: "c3k", itemId: "commission_ppv", changes: { amountCents: 500 } }), "needs_development");
   assert.equal(check({ changeId: "c4", itemId: "tip_platform_fee", changes: { rateBp: 500 } }), "needs_development");
   assert.equal(check({ changeId: "c5", itemId: "commission_membership", changes: { rateBp: 500 } }), "not_active");
   assert.equal(check({ changeId: "c6", itemId: "nope", changes: { rateBp: 500 } }), "unknown_item");
@@ -443,10 +459,42 @@ test("terms requests: bad bodies are 400s, wrong values refused with the standar
   assert.match(mail.text, /1 January 2028/);
 });
 
-test("customer price text follows PLAN_CATALOG: yearly saving in whole percent, prices as $", () => {
-  assert.equal(yearlySavingPercent("premium"), 17); // 9900 vs 12 x 999
-  assert.equal(yearlySavingPercent("business"), 17); // 29000 vs 12 x 2900
-  assert.equal(yearlySavingPercent("family"), 0); // month-only
+test("customer price text follows the prices in effect: yearly saving in whole percent, prices as $", () => {
+  assert.equal(yearlySavingPercent(PLAN_CATALOG.premium.prices), 17); // 9900 vs 12 x 999
+  assert.equal(yearlySavingPercent(PLAN_CATALOG.business.prices), 17); // 29000 vs 12 x 2900
+  assert.equal(yearlySavingPercent(PLAN_CATALOG.family.prices), 0); // month-only
+  assert.equal(yearlySavingPercent({ month: 3900, year: 29000 }), 38); // NexBoard raised only the monthly price
+  assert.equal(yearlySavingPercent({ month: 1000, year: 13000 }), 0); // a yearly price above 12 months never says "save"
   assert.equal(formatAud(1499), "$14.99");
   assert.equal(formatAud(29000), "$290");
+});
+
+test("plan prices from NexBoard: the catalogue shows them with their start, moves wait 30 days after the email", () => {
+  const set = catalogueItems({
+    ...catalogueIn,
+    plans: { ...catalogueIn.plans, premium: { ...catalogueIn.plans.premium, prices: { month: 1199, year: 9900 } } },
+    priceFrom: { premium_month: "2027-01-10T00:00:00.000Z" },
+  });
+  const p = set.find((i) => i.id === "premium_month");
+  assert.equal(p.amountCents, 1199);
+  assert.equal(p.effectiveFrom, "2027-01-10T00:00:00.000Z");
+  assert.equal(set.find((i) => i.id === "premium_year").effectiveFrom, items.find((i) => i.id === "premium_year").effectiveFrom);
+  assert.notEqual(plansData(set).catalogueVersion, plansData(items).catalogueVersion);
+
+  assert.deepEqual(planOfItem("business_year"), { plan: "business", interval: "year" });
+  assert.equal(planOfItem("enterprise"), null);
+  assert.equal(planOfItem("commission_ppv"), null);
+
+  // 30 days after the email, or the price's own start when that is later
+  assert.equal(moveAt("2027-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"), "2027-01-31T00:00:00.000Z");
+  assert.equal(moveAt("2027-01-01T00:00:00.000Z", "2027-03-01T00:00:00.000Z"), "2027-03-01T00:00:00.000Z");
+
+  const mail = planMoveMail({
+    planName: "Nexus Premium (monthly)", interval: "month", fromCents: 999, toCents: 1199,
+    noticeAt: "2027-01-01T00:00:00.000Z", effectiveFrom: "2027-01-01T00:00:00.000Z", accountUrl: "https://nexus.test/account/subscriptions/",
+  });
+  assert.equal(mail.subject, "Your Nexus Premium (monthly) price is changing");
+  assert.match(mail.text, /from \$9\.99 to \$11\.99 a month/);
+  assert.match(mail.text, /on or after 31 January 2027/);
+  assert.match(mail.html, /<a href="https:\/\/nexus\.test\/account\/subscriptions\/">/);
 });

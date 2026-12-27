@@ -22,7 +22,8 @@ import {
   useSubscriptions,
   useUpdateUser,
 } from "@/lib/mock-api/hooks";
-import { formatAud, PLAN_CATALOG, PLAN_TEXT, yearlySavingPercent } from "@/lib/planCatalog";
+import { formatAud, PLAN_TEXT, yearlySavingPercent, type PlanPrices } from "@/lib/planCatalog";
+import { usePlanPrices } from "@/lib/planPricesClient";
 
 type PlanId = "premium" | "family" | "business";
 type Interval = "month" | "year";
@@ -39,9 +40,10 @@ interface PlanDef {
   tone: "neutral" | "accent" | "purple" | "green" | "orange" | "dark";
 }
 
-// Prices, names, taglines and benefits come from @/lib/planCatalog, the one place checkout
-// and NexBoard read them too; only the look of each card is set here.
-const PLANS: PlanDef[] = [
+// Names, taglines and benefits come from @/lib/planCatalog; prices are the ones in effect
+// (NexBoard sets them, server/planPrices.ts), the same ones checkout charges. Only the look of
+// each card is set here.
+const plansFor = (prices: PlanPrices): PlanDef[] => [
   {
     id: "free",
     icon: <IconVideo />,
@@ -57,8 +59,8 @@ const PLANS: PlanDef[] = [
     icon: <IconDeviceTv />,
     name: PLAN_TEXT.premium.name,
     tagline: PLAN_TEXT.premium.tagline,
-    price: { month: PLAN_CATALOG.premium.prices.month!, year: PLAN_CATALOG.premium.prices.year! },
-    priceNote: `save ${yearlySavingPercent("premium")}% yearly`,
+    price: { month: prices.premium.month!, year: prices.premium.year! },
+    priceNote: `save ${yearlySavingPercent(prices.premium)}% yearly`,
     benefits: PLAN_TEXT.premium.benefits,
     cta: "Start Premium",
     tone: "accent",
@@ -68,7 +70,7 @@ const PLANS: PlanDef[] = [
     icon: <IconUsers />,
     name: PLAN_TEXT.family.name,
     tagline: PLAN_TEXT.family.tagline,
-    price: { month: PLAN_CATALOG.family.prices.month! },
+    price: { month: prices.family.month! },
     priceNote: "up to 5 profiles",
     benefits: PLAN_TEXT.family.benefits,
     cta: "Start Family",
@@ -90,8 +92,8 @@ const PLANS: PlanDef[] = [
     icon: <IconBriefcase />,
     name: PLAN_TEXT.business.name,
     tagline: PLAN_TEXT.business.tagline,
-    price: { month: PLAN_CATALOG.business.prices.month!, year: PLAN_CATALOG.business.prices.year! },
-    priceNote: `save ${yearlySavingPercent("business")}% yearly`,
+    price: { month: prices.business.month!, year: prices.business.year! },
+    priceNote: `save ${yearlySavingPercent(prices.business)}% yearly`,
     benefits: PLAN_TEXT.business.benefits,
     cta: "Grow Your Business",
     tone: "orange",
@@ -119,12 +121,16 @@ const TONE_CLASSES: Record<PlanDef["tone"], string> = {
 };
 
 // The yearly toggle covers Premium and Business; say "up to" if their savings differ.
-const YEARLY_SAVINGS = [yearlySavingPercent("premium"), yearlySavingPercent("business")];
-const YEARLY_SAVE_LABEL = `save ${
-  Math.min(...YEARLY_SAVINGS) === Math.max(...YEARLY_SAVINGS) ? "" : "up to "
-}${Math.max(...YEARLY_SAVINGS)}%`;
+function yearlySaveLabel(prices: PlanPrices) {
+  const savings = [yearlySavingPercent(prices.premium), yearlySavingPercent(prices.business)];
+  return `save ${Math.min(...savings) === Math.max(...savings) ? "" : "up to "}${Math.max(...savings)}%`;
+}
 
-export function PlansClient() {
+/** `prices`: the prices in effect when the page was made (plans/page.tsx). */
+export function PlansClient({ prices: serverPrices }: { prices: PlanPrices }) {
+  const prices = usePlanPrices(serverPrices);
+  const PLANS = React.useMemo(() => plansFor(prices), [prices]);
+  const YEARLY_SAVE_LABEL = yearlySaveLabel(prices);
   const { data: currentUser } = useCurrentUser();
   const { data: subscriptions = [] } = useSubscriptions();
   const startSubscription = useStartSubscription();

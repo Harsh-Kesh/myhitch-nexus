@@ -3,7 +3,8 @@ import "server-only";
 import { query, queryOne } from "./db";
 import { checkRealPlanActive } from "./subscriptions";
 import { hashPin } from "./profilePin";
-import { formatAud, PLAN_CATALOG } from "@/lib/planCatalog";
+import { formatAud } from "@/lib/planCatalog";
+import { planPriceMinor } from "./planPrices";
 
 export interface AccountProfile {
   id: string;
@@ -104,8 +105,9 @@ export async function createAccountProfile(
   if (currentCount >= 1) {
     const isFamilyPlan = await checkRealPlanActive(accountId, "family");
     if (!isFamilyPlan) {
+      const price = await planPriceMinor("family", "month");
       throw new Error(
-        `Adding additional household profiles requires an active Nexus Family Plan (${formatAud(PLAN_CATALOG.family.prices.month!)}/mo). Please upgrade your subscription.`,
+        `Adding additional household profiles requires an active Nexus Family Plan${price ? ` (${formatAud(price)}/mo)` : ""}. Please upgrade your subscription.`,
       );
     }
   }
