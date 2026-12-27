@@ -22,7 +22,7 @@ export default function SponsorsPage() {
   return (
     <>
       <PageHeader
-        title="Sponsors and partners"
+        title="Exchange Hub"
         description="Post to the MYHitch Exchange Hub, where businesses find sponsors and partners. Offers and payments happen in MYHitch."
       />
       <PageBody>

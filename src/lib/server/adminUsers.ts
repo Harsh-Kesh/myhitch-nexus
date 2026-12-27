@@ -158,7 +158,7 @@ export async function createAdminUser(
 }
 
 export async function updateAdminUserStatus(
-  admin: { id: string; name: string; roles: string[] },
+  admin: { id: string | null; name: string; roles: string[] }, // id null: decided in NexBoard (nexboardAdmin.ts)
   targetAccountId: string,
   status: AdminUserRow["status"],
   reason: string,

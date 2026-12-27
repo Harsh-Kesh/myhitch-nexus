@@ -143,7 +143,7 @@ export type ApproveEnterpriseResult = { outcome: "success" } | { outcome: "not_f
  * subscription for this exact price (see startEnterpriseSubscription()) before
  * hasActiveEnterpriseSubscription() returns true. */
 export async function approveEnterpriseApplication(
-  admin: { id: string; name: string; roles: string[] },
+  admin: { id: string | null; name: string; roles: string[] }, // id null: decided in NexBoard (nexboardAdmin.ts)
   organizationId: string,
   priceMinor: number,
   billingInterval: "month" | "year",
@@ -189,7 +189,7 @@ export async function approveEnterpriseApplication(
 export type RejectEnterpriseResult = { outcome: "success" } | { outcome: "not_found" };
 
 export async function rejectEnterpriseApplication(
-  admin: { id: string; name: string; roles: string[] },
+  admin: { id: string | null; name: string; roles: string[] }, // id null: decided in NexBoard (nexboardAdmin.ts)
   organizationId: string,
   notes: string,
 ): Promise<RejectEnterpriseResult> {

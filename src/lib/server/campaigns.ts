@@ -451,7 +451,7 @@ export type CampaignDecisionResult =
  * this function accepts either target status precisely so the route can dispatch on the
  * one field the UI already sends, no UI change required. */
 export async function decideCampaign(
-  admin: { id: string; name: string; roles: string[] },
+  admin: { id: string | null; name: string; roles: string[] }, // id null: decided in NexBoard (nexboardAdmin.ts)
   campaignId: string,
   status: "active" | "rejected",
   reason: string,
