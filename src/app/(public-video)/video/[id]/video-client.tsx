@@ -91,7 +91,8 @@ import {
 } from "@/lib/mock-api/hooks";
 import { useChannel } from "@/lib/mock-api/hooks";
 import type { Video } from "@/lib/mock-api/types";
-import { formatAud, PLAN_CATALOG } from "@/lib/planCatalog";
+import { formatAud } from "@/lib/planCatalog";
+import { usePlanPrices } from "@/lib/planPricesClient";
 import {
   cn,
   compactNumber,
@@ -104,6 +105,7 @@ import {
 } from "@/lib/utils";
 
 export function VideoDetailClient() {
+  const planPrices = usePlanPrices();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const { toast } = useToast();
@@ -1351,7 +1353,7 @@ export function VideoDetailClient() {
         }
         description={
           pendingPlanChange
-            ? `Switching to ${pendingPlanChange === "family" ? `Nexus Family (${formatAud(PLAN_CATALOG.family.prices.month!)}/month)` : `Nexus Premium (${formatAud(PLAN_CATALOG.premium.prices.month!)}/month)`} charges or credits a prorated amount immediately, based on time left in your current billing period — it does not start a second, separate subscription.`
+            ? `Switching to ${pendingPlanChange === "family" ? `Nexus Family (${formatAud(planPrices.family.month!)}/month)` : `Nexus Premium (${formatAud(planPrices.premium.month!)}/month)`} charges or credits a prorated amount immediately, based on time left in your current billing period — it does not start a second, separate subscription.`
             : undefined
         }
         confirmLabel="Switch & confirm"
@@ -1800,6 +1802,7 @@ function PurchaseModal({
   onSubscribe: (plan: "premium" | "family") => void;
   onRentOrBuy: (kind: "rent" | "buy") => void;
 }) {
+  const planPrices = usePlanPrices();
   return (
     <Modal
       open={open}
@@ -1837,7 +1840,7 @@ function PurchaseModal({
         <OfferRow
           title="Nexus Premium"
           description="All videos, music & live streams, ad-free, plus the rest of the included catalogue."
-          price={`${formatAud(PLAN_CATALOG.premium.prices.month!)} / month`}
+          price={`${formatAud(planPrices.premium.month!)} / month`}
           icon={<IconStarFilled />}
           loading={loading}
           onSelect={() => onSubscribe("premium")}
@@ -1846,7 +1849,7 @@ function PurchaseModal({
         <OfferRow
           title="Nexus Family"
           description="All Premium benefits across up to 5 profiles, with parental controls."
-          price={`${formatAud(PLAN_CATALOG.family.prices.month!)} / month`}
+          price={`${formatAud(planPrices.family.month!)} / month`}
           icon={<IconStar />}
           loading={loading}
           onSelect={() => onSubscribe("family")}

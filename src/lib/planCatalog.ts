@@ -1,11 +1,13 @@
-// The one place Nexus's plan prices and plan wording live: checkout and billing
-// (server/subscriptions.ts), the public pricing page (plans/plans-client.tsx) and
-// NexBoard's GET /api/nexboard/plans all read this. No imports, so it can be shared by
-// server and client code and loaded by tests/nexboard.test.mjs as it is.
+// Nexus's plans: which intervals each offers, their starting prices and their wording. No
+// imports, so it can be shared by server and client code and loaded by
+// tests/nexboard.test.mjs as it is.
 //
-// A price here is billed with inline Stripe price_data (no Stripe Price object), so a
-// price change is a code change: NexBoard's POST plans/changes refuses it with
-// needs_development (src/lib/nexboard/planRules.ts).
+// Prices: NexBoard sets them (POST /api/nexboard/plans/changes, amountCents), kept in the
+// plan_prices table. The prices below are the ones in effect until NexBoard sets another.
+// Read the price in effect through server/planPrices.ts (server) or usePlanPrices()
+// (lib/planPricesClient.tsx, client); never PLAN_CATALOG.*.prices directly for a price
+// shown or charged. Prices are billed with inline Stripe price_data (no Stripe Price
+// object), so a new price needs nothing in Stripe.
 
 export type PlanId = "premium" | "family" | "business" | "enterprise";
 export type BillingInterval = "month" | "year";
@@ -50,16 +52,26 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
   },
 };
 
+/** The prices of the plans that have a fixed price, by plan and interval (cents). */
+export type PlanPrices = Record<"premium" | "family" | "business", Partial<Record<BillingInterval, number>>>;
+
+/** The prices in PLAN_CATALOG, used until NexBoard sets others. */
+export const CODE_PLAN_PRICES: PlanPrices = {
+  premium: { ...PLAN_CATALOG.premium.prices },
+  family: { ...PLAN_CATALOG.family.prices },
+  business: { ...PLAN_CATALOG.business.prices },
+};
+
 /** A plan price as customers read it: 999 → "$9.99", 2900 → "$29". */
 export function formatAud(minor: number): string {
   return `$${(minor / 100).toFixed(minor % 100 === 0 ? 0 : 2)}`;
 }
 
 /** Whole-percent saving of the yearly price over 12 monthly payments (0 if the plan has
- * no yearly price), so "save N%" text follows PLAN_CATALOG. */
-export function yearlySavingPercent(plan: PlanId): number {
-  const { month, year } = PLAN_CATALOG[plan].prices;
-  return month && year ? Math.round((1 - year / (month * 12)) * 100) : 0;
+ * no yearly price), so "save N%" text follows the prices in effect. */
+export function yearlySavingPercent(prices: Partial<Record<BillingInterval, number>>): number {
+  const { month, year } = prices;
+  return month && year ? Math.max(0, Math.round((1 - year / (month * 12)) * 100)) : 0;
 }
 
 /** Every plan on the pricing page, as customers read it. Free and Creator cost nothing

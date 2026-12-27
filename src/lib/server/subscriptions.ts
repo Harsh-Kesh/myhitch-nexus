@@ -14,9 +14,10 @@ import { SITE_URL } from "@/lib/utils";
 import { PLAN_CATALOG, type BillingInterval, type PlanId } from "@/lib/planCatalog";
 import { loadAccountTerms } from "./commissions";
 import { adjustedCents, termsAt } from "@/lib/nexboard/termsRules";
+import { planPriceMinor } from "./planPrices";
 
-// Plan prices live in @/lib/planCatalog (shared with the pricing page and NexBoard);
-// re-exported so existing imports from this module keep working.
+// Plans live in @/lib/planCatalog; the price in effect is planPriceMinor() (NexBoard sets
+// it, server/planPrices.ts). PLAN_CATALOG is re-exported so existing imports keep working.
 export { PLAN_CATALOG, type BillingInterval, type PlanId } from "@/lib/planCatalog";
 
 export type StartOrChangePlanResult =
@@ -73,7 +74,7 @@ async function priceForAccount(accountId: string, listMinor: number): Promise<{ 
 /** A plan's list price for `accountId`: the catalogue's, or for Enterprise the price agreed
  * for the organization it holds. */
 async function listPriceMinor(accountId: string, plan: PlanId, interval: BillingInterval): Promise<number | null> {
-  if (plan !== "enterprise") return PLAN_CATALOG[plan].prices[interval] ?? null;
+  if (plan !== "enterprise") return planPriceMinor(plan, interval);
   const row = await queryOne<{ price: number | null }>(
     `select max(o.enterprise_price_minor) as price from memberships m join organizations o on o.id = m.organization_id
      where m.account_id = $1 and m.org_role = 'owner'`,
@@ -92,30 +93,55 @@ export async function applyTermsToSubscriptions(accountId: string, adjustBp: num
      where account_id = $1 and channel_id is null and status in ('active', 'past_due')`,
     [accountId],
   );
-  for (const sub of subs) {
-    const list = await listPriceMinor(accountId, sub.plan, sub.billing_interval);
-    if (list == null) throw new Error(`No list price for the ${sub.plan} plan of account ${accountId}.`);
-    const target = adjustBp > 0 ? adjustedCents(list, adjustBp) : list;
-    const current = await getStripe().subscriptions.retrieve(sub.stripe_subscription_id);
-    const item = current.items.data[0];
-    if (!item) throw new Error(`Stripe subscription ${sub.stripe_subscription_id} has no line item.`);
-    await getStripe().subscriptions.update(sub.stripe_subscription_id, {
-      proration_behavior: "none",
-      discounts: adjustBp < 0 ? [{ coupon: await termsCoupon(-adjustBp) }] : "",
-      ...(item.price.unit_amount === target
-        ? {}
-        : {
-            items: [{
-              id: item.id,
-              price_data: {
-                currency: item.price.currency, product: await getOrCreatePlanProduct(sub.plan), unit_amount: target,
-                recurring: { interval: sub.billing_interval },
-              },
-            }],
-          }),
-    });
-  }
+  for (const sub of subs) await repriceSubscription(accountId, sub, adjustBp);
   return subs.length;
+}
+
+type RunningSub = { plan: PlanId; billing_interval: BillingInterval; stripe_subscription_id: string };
+
+/** Bills one subscription the plan's list price in effect now, with `adjustBp`, from its next
+ * renewal (`proration_behavior: none`). Safe to repeat. */
+async function repriceSubscription(accountId: string, sub: RunningSub, adjustBp: number): Promise<void> {
+  const list = await listPriceMinor(accountId, sub.plan, sub.billing_interval);
+  if (list == null) throw new Error(`No list price for the ${sub.plan} plan of account ${accountId}.`);
+  const target = adjustBp > 0 ? adjustedCents(list, adjustBp) : list;
+  const current = await getStripe().subscriptions.retrieve(sub.stripe_subscription_id);
+  const item = current.items.data[0];
+  if (!item) throw new Error(`Stripe subscription ${sub.stripe_subscription_id} has no line item.`);
+  await getStripe().subscriptions.update(sub.stripe_subscription_id, {
+    proration_behavior: "none",
+    discounts: adjustBp < 0 ? [{ coupon: await termsCoupon(-adjustBp) }] : "",
+    ...(item.price.unit_amount === target
+      ? {}
+      : {
+          items: [{
+            id: item.id,
+            price_data: {
+              currency: item.price.currency, product: await getOrCreatePlanProduct(sub.plan), unit_amount: target,
+              recurring: { interval: sub.billing_interval },
+            },
+          }],
+        }),
+  });
+}
+
+/** NexBoard moved a plan's existing subscribers to its new price (move_at_renewal): bills
+ * subscription `subscriptionId` (subscriptions.id) the list price in effect now, with the
+ * account's own terms, from its next renewal. `gone` when it has ended or changed plan. */
+export async function moveSubscriptionToListPrice(
+  subscriptionId: string,
+  plan: PlanId,
+  interval: BillingInterval,
+): Promise<"moved" | "gone"> {
+  const sub = await queryOne<RunningSub & { account_id: string }>(
+    `select account_id, plan, billing_interval, stripe_subscription_id from subscriptions
+     where id = $1 and channel_id is null and status in ('active', 'past_due') and plan = $2 and billing_interval = $3`,
+    [subscriptionId, plan, interval],
+  );
+  if (!sub) return "gone";
+  const { adjustBp } = termsAt((await loadAccountTerms([sub.account_id])).get(sub.account_id) ?? []);
+  await repriceSubscription(sub.account_id, sub, adjustBp);
+  return "moved";
 }
 
 /** Any existing active/past_due row for this account on ANY plan — not just the one
@@ -155,7 +181,7 @@ export async function startOrChangePlan(
   returnPath: string,
 ): Promise<StartOrChangePlanResult> {
   const definition = PLAN_CATALOG[plan];
-  const unitAmount = definition.prices[interval];
+  const unitAmount = await planPriceMinor(plan, interval);
   if (!unitAmount) return { outcome: "invalid_interval" };
 
   const existing = await findActivePaidSubscription(accountId);
@@ -322,7 +348,7 @@ export async function startAppSubscription(
   interval: BillingInterval,
 ): Promise<StartAppSubscriptionResult> {
   const definition = PLAN_CATALOG[plan];
-  const unitAmount = definition.prices[interval];
+  const unitAmount = await planPriceMinor(plan, interval);
   if (!unitAmount) return { outcome: "invalid_interval" };
 
   if (await findActivePaidSubscription(accountId)) {
