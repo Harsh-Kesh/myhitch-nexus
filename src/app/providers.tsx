@@ -6,6 +6,7 @@ import { NetworkStatus } from "@/components/layout/network-status";
 import { MusicDock } from "@/components/music/music-dock";
 import { MusicProvider } from "@/components/music/music-player";
 import { ToastProvider } from "@/components/ui/toast";
+import { CheckoutReturn } from "@/components/layout/checkout-return";
 
 type Theme = "dark" | "light";
 
@@ -79,6 +80,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={client}>
       <ThemeProvider>
         <ToastProvider>
+          <CheckoutReturn />
           <UploadProvider>
             {/* NetworkStatus sits inside the query provider so a reconnect can
                 refetch, and outside the page so it can replace it when offline. */}
