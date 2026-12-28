@@ -82,6 +82,16 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ received: true });
   } catch (err) {
+    // Dev, Pre and live share one Stripe test account, and Lens uses it too, so this
+    // address also hears about other sites' customers. Their account (or video) isn't in
+    // this database: the save fails on a missing reference (23503) or an id that isn't
+    // ours at all (22P02). Not ours to record, and retrying can never fix it, so it is
+    // acknowledged instead of failing for days until Stripe turns the address off.
+    const code = (err as { code?: unknown } | null)?.code;
+    if (code === "23503" || code === "22P02") {
+      console.warn("Stripe notice for a record this site doesn't have; skipped", event.type, event.id);
+      return NextResponse.json({ received: true, skipped: true });
+    }
     console.error("Stripe webhook handling failed", err);
     return NextResponse.json({ error: "Webhook handling failed." }, { status: 500 });
   }
