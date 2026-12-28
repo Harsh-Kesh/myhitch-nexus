@@ -373,12 +373,12 @@ export function SiteHeader() {
 
               {/* Notifications — authenticated only */}
               <Menu
-                label="Notifications"
+                // Menu puts this on the trigger, so it carries the count the badge shows.
+                label={unread ? `Notifications, ${unread > 9 ? "9+" : unread} unread` : "Notifications"}
                 panelClassName="w-80"
                 trigger={
                   <button
                     type="button"
-                    aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
                     className="relative inline-flex size-10 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
                   >
                     <IconBell className="size-5" />

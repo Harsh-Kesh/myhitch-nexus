@@ -107,6 +107,7 @@ const shuffled = <T,>(items: T[]): T[] => {
 const BLOCK_MESSAGES = {
   "geo-restricted": "Not licensed in your region.",
   "age-gate": "Above this profile's age limit.",
+  "adults-only": "R18+. Open the title to confirm you're 18 or over.",
   unavailable: "Not available right now.",
   "entitlement-required": "Included with a Nexus plan.",
   "preview-limit": "The free preview has ended.",

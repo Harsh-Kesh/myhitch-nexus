@@ -11,6 +11,7 @@
 import "server-only";
 import { queryOne } from "./db";
 import { isChannelMember } from "./channelSettings";
+import { hasConfirmedAdult } from "./adultConfirmation";
 import { checkRealEntitlement, isBlockedByProfileAgeRating } from "./commerce";
 import { checkRealContentAccess } from "./subscriptions";
 import { createMasterDownloadUrl } from "./storage";
@@ -21,7 +22,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export interface PlaybackAuthResult {
   granted: boolean;
   reason?: "owner" | "free" | "ad-supported" | "subscription" | "membership" | "purchased" | "rented" | "ticket";
-  blockReason?: "unavailable" | "geo-restricted" | "age-gate" | "entitlement-required";
+  // adults-only: an R18+ title, and the viewer isn't signed in or hasn't confirmed they are 18 or over.
+  blockReason?: "unavailable" | "geo-restricted" | "age-gate" | "adults-only" | "entitlement-required";
   expiresAt?: string;
 }
 
@@ -31,6 +33,7 @@ interface VideoGateRow {
   permitted_countries: string[] | null;
   blocked_countries: string[] | null;
   access_models: string[] | null;
+  age_rating: string | null;
 }
 
 export interface AuthorizeVideoAccessInput {
@@ -48,7 +51,7 @@ export interface AuthorizeVideoAccessInput {
 async function loadGateRow(videoId: string, accountId: string | null): Promise<VideoGateRow | null> {
   if (!UUID_PATTERN.test(videoId)) return null;
   return queryOne<VideoGateRow>(
-    `select v.channel_id, r.permitted_countries, r.blocked_countries, p.access_models,
+    `select v.channel_id, r.permitted_countries, r.blocked_countries, p.access_models, r.age_rating,
        exists(select 1 from memberships m
                where m.organization_id = v.channel_id and m.account_id = $2::uuid) as is_member
      from videos v
@@ -77,6 +80,18 @@ export async function authorizeVideoAccess(input: AuthorizeVideoAccessInput): Pr
     input.country != null && (blocked.includes(input.country) || (permitted.length > 0 && !permitted.includes(input.country)));
   if (geoBlocked) {
     return { granted: false, blockReason: "geo-restricted" };
+  }
+
+  // R18+ is for adults only: the viewer must be signed in and have confirmed they are 18 or
+  // over (the Restricted Access System rules for R18+ online). A family profile below 18+
+  // is refused first, with its own reason.
+  if (video.age_rating === "18") {
+    if (await isBlockedByProfileAgeRating(input.accountId, input.videoId, input.profileId)) {
+      return { granted: false, blockReason: "age-gate" };
+    }
+    if (!(await hasConfirmedAdult(input.accountId))) {
+      return { granted: false, blockReason: "adults-only" };
+    }
   }
 
   const models = video.access_models ?? [];

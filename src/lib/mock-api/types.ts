@@ -127,6 +127,7 @@ export type PlaybackBlockReason =
   | "geo-restricted"
   | "preview-limit"
   | "age-gate"
+  | "adults-only"
   | "unavailable";
 
 export interface Money {
