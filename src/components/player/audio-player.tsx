@@ -19,12 +19,13 @@ import { ListenHere } from "@/components/music/track-card";
 import { Poster } from "@/components/video/poster";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useSaveWatchProgress } from "@/lib/mock-api/hooks";
+import { useCurrentUser, useSaveWatchProgress } from "@/lib/mock-api/hooks";
 import type { Entitlement, Video } from "@/lib/mock-api/types";
 import { usePlaybackPreference } from "@/lib/playback-preferences";
 import { clamp, cn, formatCurrency, formatDuration } from "@/lib/utils";
 import { AdPreroll } from "./ad-preroll";
-import { BlockedSurface, PaywallSurface } from "./video-player";
+import { viewerWarning } from "@/lib/viewer-warnings";
+import { AdultsOnlySurface, BlockedSurface, PaywallSurface } from "./video-player";
 import { usePlayback } from "./use-playback";
 
 export interface AudioPlayerProps {
@@ -55,6 +56,7 @@ export function AudioPlayer({
   const audioRef = React.useRef<HTMLAudioElement>(null);
   const [dataSaver] = usePlaybackPreference("dataSaver");
   const saveProgress = useSaveWatchProgress();
+  const signedIn = Boolean(useCurrentUser().data);
 
   const [started, setStarted] = React.useState(false);
   const [showResume, setShowResume] = React.useState(resumeAt > 30);
@@ -172,6 +174,17 @@ export function AudioPlayer({
             Back to browsing
           </Button>
         }
+      />
+    );
+  }
+
+  if (entitlement.blockReason === "adults-only") {
+    return (
+      <AdultsOnlySurface
+        video={video}
+        warning={viewerWarning(video.rights.ageRating, video.rights.contentLabels)}
+        signedIn={signedIn}
+        className={className}
       />
     );
   }

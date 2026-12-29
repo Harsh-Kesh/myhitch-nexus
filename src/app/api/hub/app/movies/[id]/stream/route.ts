@@ -25,6 +25,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             error:
               result.blockReason === "age-gate"
                 ? "This movie isn't available for this profile."
+                : result.blockReason === "adults-only"
+                  ? "This movie is rated R18+, for adults only. Confirm you're 18 or over on MYHitch Nexus to watch it."
                 : result.blockReason === "geo-restricted"
                   ? "This movie isn't available in your country."
                   : "Rent or buy this movie to watch it.",

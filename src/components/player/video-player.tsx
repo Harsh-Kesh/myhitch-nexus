@@ -1,6 +1,7 @@
 "use client";
 
 import { ageRatingLabel } from "@/lib/age-rating";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   IconAlertTriangle,
   IconClock,
@@ -15,10 +16,11 @@ import * as React from "react";
 import { Poster, artFor } from "@/components/video/poster";
 import { Badge, LiveBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useSaveWatchProgress, useCurrentUser } from "@/lib/mock-api/hooks";
+import { qk, useSaveWatchProgress, useCurrentUser } from "@/lib/mock-api/hooks";
 import type { Entitlement, Video } from "@/lib/mock-api/types";
 import { usePlaybackPreference } from "@/lib/playback-preferences";
 import { cn, formatCurrency, formatDuration } from "@/lib/utils";
+import { markWarningSeen, viewerWarning, warningSeen, type ViewerWarning } from "@/lib/viewer-warnings";
 import { AdOverlay } from "./ad-overlay";
 import { AdPreroll } from "./ad-preroll";
 import { PlayerControls } from "./player-controls";
@@ -63,6 +65,13 @@ export function VideoPlayer({
   const saveProgress = useSaveWatchProgress();
 
   const [started, setStarted] = React.useState(false);
+  // MA15+, R18+ and sensitive labels: a warning before the first play, once per title per tab.
+  const warning = viewerWarning(video.rights.ageRating, video.rights.contentLabels);
+  const [warningCleared, setWarningCleared] = React.useState(false);
+  React.useEffect(() => setWarningCleared(warningSeen(video.id)), [video.id]);
+  const warningPending = Boolean(warning) && !warningCleared && entitlement.reason !== "owner";
+  // A free preview of a paid title asked for while its warning is still pending.
+  const [previewWanted, setPreviewWanted] = React.useState(false);
   const [showResume, setShowResume] = React.useState(resumeAt > 30);
   // Real pre-roll gate (P6) — fires at most once per mount, on the very first play
   // action, regardless of which of the three "start playback" affordances triggered it.
@@ -192,14 +201,14 @@ export function VideoPlayer({
   }, [nextIn, next, onNextEpisode]);
 
   React.useEffect(() => {
-    if (!autoStart || autoStartedRef.current || (!entitlement.granted && previewLimit === undefined)) return;
+    if (!autoStart || autoStartedRef.current || warningPending || (!entitlement.granted && previewLimit === undefined)) return;
     autoStartedRef.current = true;
     setShowResume(false);
     setStarted(true);
     beginPlayback();
-    // Once, when the page arrives from the previous episode.
+    // Once, when the page arrives from the previous episode (after any warning).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, entitlement.granted]);
+  }, [autoStart, entitlement.granted, warningPending]);
 
   /* --------------------------- Fullscreen / PiP -------------------------- */
 
@@ -389,6 +398,39 @@ export function VideoPlayer({
     );
   }
 
+  if (entitlement.blockReason === "adults-only") {
+    return (
+      <AdultsOnlySurface
+        video={video}
+        warning={warning}
+        signedIn={Boolean(user)}
+        className={className}
+        onConfirmed={() => setWarningCleared(true)}
+      />
+    );
+  }
+
+  // The warning comes when they are about to watch: before the player, or before a
+  // paid title's free preview (the paywall itself comes first).
+  if (warning && warningPending && !started && (entitlement.granted || previewWanted || offlineMediaUrl)) {
+    return (
+      <WarningSurface
+        video={video}
+        warning={warning}
+        className={className}
+        onContinue={() => {
+          markWarningSeen(video.id);
+          setWarningCleared(true);
+          if (previewWanted) {
+            setStarted(true);
+            setShowResume(false);
+            beginPlayback();
+          }
+        }}
+      />
+    );
+  }
+
   // Paid content, never started: show the paywall in place of the player.
   if (!entitlement.granted && !started && !offlineMediaUrl) {
     return (
@@ -397,6 +439,10 @@ export function VideoPlayer({
         entitlement={entitlement}
         className={className}
         onPreview={() => {
+          if (warningPending) {
+            setPreviewWanted(true);
+            return;
+          }
           setStarted(true);
           setShowResume(false);
           beginPlayback();
@@ -822,6 +868,149 @@ export function BlockedSurface({
         {action}
       </div>
     </div>
+  );
+}
+
+function WarningText({ warning }: { warning: ViewerWarning }) {
+  return (
+    <>
+      {warning.restriction ? <span className="block">{warning.restriction}</span> : null}
+      {warning.advice.length ? (
+        <span className="mt-1.5 block">
+          Contains: <strong className="text-fg">{warning.advice.join(", ")}</strong>.
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Shown before a title with a warning starts: continue, or go back. */
+export function WarningSurface({
+  video,
+  warning,
+  onContinue,
+  className,
+}: {
+  video: Video;
+  warning: ViewerWarning;
+  onContinue: () => void;
+  className?: string;
+}) {
+  return (
+    <BlockedSurface
+      video={video}
+      className={className}
+      icon={<span className="text-xs font-bold">{warning.label}</span>}
+      title={warning.title}
+      description={
+        <>
+          This title is rated <strong className="text-fg">{warning.label}</strong>. <WarningText warning={warning} />
+        </>
+      }
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={onContinue}>Continue to watch</Button>
+          <Button variant="secondary" href="/explore">
+            Go back
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+/** R18+ before the viewer has confirmed they are 18 or over: sign in, then confirm once. */
+export function AdultsOnlySurface({
+  video,
+  warning,
+  signedIn,
+  className,
+  onConfirmed,
+}: {
+  video: Video;
+  warning: ViewerWarning | null;
+  signedIn: boolean;
+  className?: string;
+  /** They have just read the warning, so the player doesn't show it again. */
+  onConfirmed?: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [checked, setChecked] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/account/adult-confirmation/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? "Something went wrong. Try again in a minute.");
+      }
+      // They have just read the warning, so it isn't shown again in this tab.
+      markWarningSeen(video.id);
+      onConfirmed?.();
+      await queryClient.invalidateQueries({ queryKey: qk.entitlement(video.id) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Try again in a minute.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <BlockedSurface
+      video={video}
+      className={className}
+      icon={<span className="text-xs font-bold">R18+</span>}
+      title="Adults only"
+      description={
+        <>
+          This title is rated <strong className="text-fg">R18+</strong>.{" "}
+          {warning ? <WarningText warning={warning} /> : "Restricted to people 18 and over."}
+          <span className="mt-1.5 block">
+            {signedIn
+              ? "Confirm your age to watch. You only need to do this once."
+              : "Sign in to confirm your age before watching."}
+          </span>
+        </>
+      }
+      action={
+        signedIn ? (
+          <div className="flex flex-col items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-fg">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => setChecked(event.target.checked)}
+                className="size-4 accent-[var(--accent)]"
+              />
+              I confirm I am 18 or over
+            </label>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={confirm} disabled={!checked || busy}>
+                {busy ? "Confirming" : "Confirm and watch"}
+              </Button>
+              <Button variant="secondary" href="/explore">
+                Go back
+              </Button>
+            </div>
+            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+          </div>
+        ) : (
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button href={`/auth/login/?next=/video/${video.id}/`}>Sign in</Button>
+            <Button variant="secondary" href="/explore">
+              Go back
+            </Button>
+          </div>
+        )
+      }
+    />
   );
 }
 
