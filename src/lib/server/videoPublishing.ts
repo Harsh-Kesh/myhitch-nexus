@@ -22,6 +22,7 @@ import { generateSuggestedThumbnails as generateFrames, type ThumbnailSuggestion
 import { seriesBelongsToChannel } from "./series";
 import { recordAudit } from "./moderation";
 import { catalogueMemory } from "./catalogueFreshness";
+import { prepareTrack } from "./subtitleFiles";
 import { syncVideoSearchIndex } from "./typesense";
 import { pickGradient } from "../utils";
 import { isPersonalAccount, PERSONAL_MAX_SECONDS, PERSONAL_TOO_LONG } from "../accountKind";
@@ -114,7 +115,8 @@ export interface PublishVideoInput {
   language: string;
   country: string;
   customThumbnailUrl: string | null;
-  subtitles: Array<{ language: string; languageCode: string; kind: string }>;
+  /** text: an .srt or .vtt file's contents, kept as WebVTT (subtitleFiles.ts). */
+  subtitles: Array<{ language: string; languageCode: string; kind: string; text?: string }>;
   rights: {
     declaredOwner: string;
     ownershipConfirmed: boolean;
@@ -177,6 +179,13 @@ export async function publishVideo(accountId: string, input: PublishVideoInput):
   }
   if (input.seriesId && !(await seriesBelongsToChannel(input.seriesId, input.channelId))) {
     return { outcome: "invalid", reason: "That series doesn't belong to this channel." };
+  }
+
+  const tracks: Array<Extract<ReturnType<typeof prepareTrack>, { ok: true }>> = [];
+  for (const subtitle of input.subtitles ?? []) {
+    const track = prepareTrack(subtitle);
+    if (!track.ok) return { outcome: "invalid", reason: track.reason };
+    tracks.push(track);
   }
 
   const asset = await masterAssetExists(input.masterAssetPath, input.kind);
@@ -290,11 +299,15 @@ export async function publishVideo(accountId: string, input: PublishVideoInput):
         index,
       ]);
     }
-    for (const track of input.subtitles) {
+    for (const track of tracks) {
+      // A track with a file keeps it; one without (the earlier way) is listed only.
       await tx.query(
-        `insert into video_subtitle_tracks (video_id, language, language_code, kind, auto_generated, status)
-         values ($1, $2, $3, $4, false, 'ready')`,
-        [id, track.language, track.languageCode, track.kind],
+        track.vtt
+          ? `insert into video_subtitle_tracks (video_id, language, language_code, kind, auto_generated, status, vtt)
+             values ($1, $2, $3, $4, false, 'ready', $5)`
+          : `insert into video_subtitle_tracks (video_id, language, language_code, kind, auto_generated, status)
+             values ($1, $2, $3, $4, false, 'ready')`,
+        track.vtt ? [id, track.language, track.languageCode, track.kind, track.vtt] : [id, track.language, track.languageCode, track.kind],
       );
     }
     await tx.query(

@@ -33,6 +33,11 @@ export interface PlayerControlsProps {
   onQualityChange: (id: string) => void;
   subtitle: string;
   onSubtitleChange: (id: string) => void;
+  /** Languages Google can translate the subtitles into, if any. */
+  translateOptions?: Array<{ name: string; code: string }>;
+  /** The language being translated right now. */
+  translating?: string | null;
+  onTranslate?: (code: string) => void;
   audioTrack: string;
   onAudioTrackChange: (id: string) => void;
   fullscreen: boolean;
@@ -55,6 +60,9 @@ export function PlayerControls({
   onQualityChange,
   subtitle,
   onSubtitleChange,
+  translateOptions = [],
+  translating = null,
+  onTranslate,
   audioTrack,
   onAudioTrackChange,
   fullscreen,
@@ -233,7 +241,7 @@ export function PlayerControls({
 
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
           {/* Captions / audio, when there is something to choose between */}
-          {subtitles.length > 0 || audioTracks.length > 1 ? (
+          {subtitles.length > 0 || audioTracks.length > 1 || translateOptions.length > 0 ? (
           <Menu
             side="top"
             align="end"
@@ -263,6 +271,23 @@ export function PlayerControls({
                 {track.kind === "sdh" ? " (SDH)" : ""}
               </MenuItem>
             ))}
+            {translateOptions.length > 0 && onTranslate ? (
+              <>
+                <MenuSeparator />
+                <MenuLabel>Translate subtitles</MenuLabel>
+                {translateOptions.map((language) => (
+                  <MenuItem
+                    key={language.code}
+                    onClick={() => {
+                      if (!translating) onTranslate(language.code);
+                    }}
+                    trailing={translating === language.code ? "translating" : undefined}
+                  >
+                    {language.name}
+                  </MenuItem>
+                ))}
+              </>
+            ) : null}
             <MenuSeparator />
             <MenuLabel>Audio track</MenuLabel>
             {audioTracks.map((track) => (

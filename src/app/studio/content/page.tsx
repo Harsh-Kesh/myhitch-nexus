@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import { Filters, SearchField } from "@/components/dashboard/dashboard";
+import { SubtitleFilesPanel } from "@/components/studio/subtitle-files";
 import { useListQuery } from "@/components/dashboard/use-list-query";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -33,6 +34,7 @@ import {
   useOwnedChannelId,
   useUpdateVideoDetails,
   useUpdateVideoStatus,
+  useVideo,
 } from "@/lib/mock-api/hooks";
 import { looksLikeRealId, type VideoDetailsPatch } from "@/lib/mock-api";
 import { CONTENT_TYPE_LABELS } from "@/lib/mock-api/data/categories";
@@ -389,7 +391,7 @@ export default function StudioContentPage() {
       />
 
       {editingVideo ? (
-        <EditDetailsModal
+        <EditDetailsLoader
           key={editingVideo.id}
           video={editingVideo}
           onClose={() => setEditingVideo(null)}
@@ -407,6 +409,20 @@ export default function StudioContentPage() {
  * series/season/episode/subtitle-track assignment, kept out of this first pass to stay
  * reviewable. `key={video.id}` on the caller remounts this fresh per video, so its local
  * state never needs syncing against a changing prop. */
+/** The content list's rows leave out categories and tags, which crashed Edit details on a
+ * real video. Loads the whole video first; if it can't be loaded, edits the row as it is. */
+function EditDetailsLoader({ video, onClose }: { video: Video; onClose: () => void }) {
+  const { data, isLoading } = useVideo(video.id);
+  if (isLoading) {
+    return (
+      <Modal open onClose={onClose} title="Edit details" size="lg">
+        <p className="py-8 text-center text-sm text-fg-subtle">Loading details…</p>
+      </Modal>
+    );
+  }
+  return <EditDetailsModal video={data ?? video} onClose={onClose} />;
+}
+
 function EditDetailsModal({ video, onClose }: { video: Video; onClose: () => void }) {
   const { toast } = useToast();
   const { data: categories = [] } = useCategories();
@@ -414,12 +430,12 @@ function EditDetailsModal({ video, onClose }: { video: Video; onClose: () => voi
 
   const [title, setTitle] = React.useState(video.title);
   const [description, setDescription] = React.useState(video.synopsis);
-  const [categoryIds, setCategoryIds] = React.useState<string[]>(video.categoryIds);
-  const [tags, setTags] = React.useState<string[]>(video.tags);
+  const [categoryIds, setCategoryIds] = React.useState<string[]>(video.categoryIds ?? []);
+  const [tags, setTags] = React.useState<string[]>(video.tags ?? []);
   const [tagDraft, setTagDraft] = React.useState("");
   const [ageRating, setAgeRating] = React.useState<AgeRating>(video.rights.ageRating);
-  const [contentLabels, setContentLabels] = React.useState<string[]>(video.rights.contentLabels);
-  const [accessModels, setAccessModels] = React.useState<AccessModel[]>(video.pricing.accessModels);
+  const [contentLabels, setContentLabels] = React.useState<string[]>(video.rights.contentLabels ?? []);
+  const [accessModels, setAccessModels] = React.useState<AccessModel[]>(video.pricing.accessModels ?? []);
   const [sponsored, setSponsored] = React.useState(Boolean(video.pricing.sponsored));
   const [sponsorName, setSponsorName] = React.useState(video.pricing.sponsorName ?? "");
 
@@ -561,6 +577,8 @@ function EditDetailsModal({ video, onClose }: { video: Video; onClose: () => voi
             <Input id="edit-sponsor-name" value={sponsorName} onChange={(e) => setSponsorName(e.target.value)} />
           </Field>
         ) : null}
+        {/* Saved straight away, apart from Save changes: each file is its own upload. */}
+        {looksLikeRealId(video.id) ? <SubtitleFilesPanel videoId={video.id} /> : null}
       </div>
       <div className="mt-5 flex justify-end gap-2 border-t border-border pt-4">
         <Button variant="ghost" onClick={onClose}>
