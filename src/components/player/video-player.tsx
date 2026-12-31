@@ -1,7 +1,7 @@
 "use client";
 
 import { ageRatingLabel } from "@/lib/age-rating";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   IconAlertTriangle,
   IconClock,
@@ -16,8 +16,11 @@ import * as React from "react";
 import { Poster, artFor } from "@/components/video/poster";
 import { Badge, LiveBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { qk, useSaveWatchProgress, useCurrentUser } from "@/lib/mock-api/hooks";
-import type { Entitlement, Video } from "@/lib/mock-api/types";
+import type { Entitlement, SubtitleTrack, Video } from "@/lib/mock-api/types";
+import { useSubtitleConfig } from "@/lib/subtitle-config-client";
+import { cueAt, parseSubtitles } from "@/lib/subtitles";
 import { usePlaybackPreference } from "@/lib/playback-preferences";
 import { cn, formatCurrency, formatDuration } from "@/lib/utils";
 import { markWarningSeen, viewerWarning, warningSeen, type ViewerWarning } from "@/lib/viewer-warnings";
@@ -96,6 +99,49 @@ export function VideoPlayer({
   const [subtitle, setSubtitle] = React.useState(
     video.subtitles[0]?.id ?? "off",
   );
+  // Real subtitle files, plus languages Google translated during this visit.
+  const { toast } = useToast();
+  const subtitleConfig = useSubtitleConfig();
+  const [addedTracks, setAddedTracks] = React.useState<SubtitleTrack[]>([]);
+  const [translating, setTranslating] = React.useState<string | null>(null);
+  const tracks = React.useMemo(() => [...video.subtitles, ...addedTracks], [video.subtitles, addedTracks]);
+  const fileTrackId = tracks.find((track) => track.id === subtitle && track.hasFile)?.id ?? null;
+  const { data: cues } = useQuery({
+    queryKey: ["subtitle-cues", video.id, fileTrackId],
+    enabled: Boolean(fileTrackId),
+    staleTime: Infinity,
+    queryFn: async () => {
+      const res = await fetch(`/api/videos/${video.id}/subtitles/${fileTrackId}/`);
+      return res.ok ? parseSubtitles(await res.text()) : [];
+    },
+  });
+  const translateOptions =
+    subtitleConfig?.translate && tracks.some((track) => track.hasFile)
+      ? subtitleConfig.languages.filter((language) => !tracks.some((track) => track.hasFile && track.languageCode === language.code))
+      : [];
+  const translateTo = async (code: string) => {
+    if (!user) {
+      toast({ title: "Sign in to translate subtitles", tone: "info" });
+      return;
+    }
+    setTranslating(code);
+    try {
+      const res = await fetch(`/api/videos/${video.id}/subtitles/translate/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: code }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { track?: SubtitleTrack; error?: string };
+      if (!res.ok || !data.track) throw new Error(data.error ?? "The translation didn't work. Try again in a minute.");
+      const track = data.track;
+      setAddedTracks((current) => (current.some((item) => item.id === track.id) ? current : [...current, track]));
+      setSubtitle(track.id);
+    } catch (err) {
+      toast({ title: "Couldn't translate the subtitles", description: err instanceof Error ? err.message : undefined, tone: "info" });
+    } finally {
+      setTranslating(null);
+    }
+  };
   const [audioTrack, setAudioTrack] = React.useState(
     video.audioTracks[0]?.id ?? "",
   );
@@ -457,7 +503,17 @@ export function VideoPlayer({
       ? (video.qualities.find((level) => level.height === 1080) ?? video.qualities[0])
       : video.qualities.find((level) => level.id === quality);
 
-  const activeSubtitle = video.subtitles.find((track) => track.id === subtitle);
+  const activeSubtitle = tracks.find((track) => track.id === subtitle);
+  // A real file shows its own line at this moment; a track without one (the earlier demo
+  // tracks) keeps the sample lines while a simulated title plays.
+  const captionText =
+    subtitle === "off" || !activeSubtitle
+      ? null
+      : activeSubtitle.hasFile
+        ? (cueAt(cues ?? [], state.currentTime)?.text ?? null)
+        : state.simulated && state.playing
+          ? sampleCaption(state.currentTime, activeSubtitle.language)
+          : null;
   const activeCommerce = video.pricing.affiliateLinks?.find(
     (link) =>
       link.timestampSeconds != null &&
@@ -587,10 +643,13 @@ export function VideoPlayer({
       ) : null}
 
       {/* Subtitle rendering */}
-      {state.simulated && activeSubtitle && subtitle !== "off" && state.playing ? (
+      {captionText ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center px-8">
-          <p className="max-w-2xl rounded bg-black/70 px-3 py-1.5 text-center text-sm leading-snug text-white sm:text-base">
-            {sampleCaption(state.currentTime, activeSubtitle.language)}
+          <p
+            lang={activeSubtitle?.languageCode}
+            className="max-w-2xl whitespace-pre-line rounded bg-black/70 px-3 py-1.5 text-center text-sm leading-snug text-white sm:text-base"
+          >
+            {captionText}
           </p>
         </div>
       ) : null}
@@ -783,9 +842,11 @@ export function VideoPlayer({
           state={state}
           controls={controls}
           qualities={video.qualities}
-          // Uploads carry the languages they come in but no caption file yet, so there is
-          // nothing to switch on.
-          subtitles={state.simulated ? video.subtitles : []}
+          // Tracks with a real file always; tracks listed without one only on simulated titles.
+          subtitles={tracks.filter((track) => track.hasFile || state.simulated)}
+          translateOptions={translateOptions}
+          translating={translating}
+          onTranslate={translateTo}
           audioTracks={video.audioTracks}
           quality={quality === "auto" ? "auto" : (activeQuality?.id ?? "auto")}
           onQualityChange={setQuality}

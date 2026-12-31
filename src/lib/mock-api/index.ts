@@ -2099,6 +2099,8 @@ export async function publishDraft(
           language: track.language,
           languageCode: track.languageCode,
           kind: track.kind,
+          // The chosen .srt or .vtt file, kept on the server as WebVTT.
+          ...(track.text ? { text: track.text } : {}),
         })),
         rights: draft.rights,
         pricing: draft.pricing,
