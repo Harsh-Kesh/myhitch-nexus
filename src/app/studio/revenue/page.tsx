@@ -17,6 +17,7 @@ import {
   Tooltip,
 } from "recharts";
 import { PageBody, PageHeader } from "@/components/layout/workspace-shell";
+import { EarningsPoolCard } from "@/components/studio/earnings-pool-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/card";
@@ -338,6 +339,8 @@ export default function StudioRevenuePage() {
                 )}
               />
             </div>
+
+            {isRealChannel ? <EarningsPoolCard channelId={channelId} /> : null}
 
             <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
               <Card>

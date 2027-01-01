@@ -39,6 +39,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "Creators cannot follow their own channel." }, { status: 400 });
   }
 
-  const following = await toggleFollow(account.id, id);
+  // The title page the follow came from, if any (the earnings pool counts follows per title).
+  const body = (await request.json().catch(() => null)) as { videoId?: unknown } | null;
+  const videoId = typeof body?.videoId === "string" && /^[0-9a-f-]{36}$/i.test(body.videoId) ? body.videoId : null;
+  const following = await toggleFollow(account.id, id, videoId);
   return NextResponse.json({ following });
 }

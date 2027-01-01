@@ -4,6 +4,7 @@
 // never disagree about how much a channel has actually earned.
 import "server-only";
 import { query, queryOne } from "./db";
+import { allPoolEarningsMinor, channelPoolEarnings } from "./earningPool";
 import { termsAt, type TermsRow } from "@/lib/nexboard/termsRules";
 
 export type CommissionScope = "purchase_rental" | "ppv" | "membership" | "ad_revenue";
@@ -114,7 +115,7 @@ export async function getAdRevenueSharePct(channelId: string, at: Date = new Dat
 }
 
 export type EntitlementKind = "buy" | "rent" | "ppv";
-export type RevenueEntryKind = EntitlementKind | "membership" | "ad" | "tip";
+export type RevenueEntryKind = EntitlementKind | "membership" | "ad" | "tip" | "pool";
 
 export function scopeForEntitlementKind(kind: EntitlementKind): CommissionScope {
   return kind === "ppv" ? "ppv" : "purchase_rental";
@@ -141,6 +142,12 @@ export async function splitVideoSale(
   const pct = (await saleFeeBp(scopeForEntitlementKind(kind), organizationId, at)) / 100;
   const { feeMinor, netMinor } = splitAtPct(amountMinor, pct);
   return { platformSharePct: pct, platformFeeMinor: feeMinor, creatorNetMinor: netMinor };
+}
+
+/** "2026-12" as "December 2026". */
+function poolMonthName(period: string): string {
+  const [year, month] = period.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export interface ChannelRevenueEntry {
@@ -228,12 +235,13 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
      order by created_at desc`,
     [organizationId],
   );
-  const [entitlementRows, membershipRows, adRows, tipRows, rates] = await Promise.all([
+  const [entitlementRows, membershipRows, adRows, tipRows, rates, poolRows] = await Promise.all([
     entitlementRowsQuery,
     membershipRowsQuery,
     adRowsQuery,
     tipRowsQuery,
     listCommissionRates(),
+    channelPoolEarnings(organizationId),
   ]);
 
   let grossMinor = 0;
@@ -312,6 +320,24 @@ export async function computeChannelNetRevenue(organizationId: string): Promise<
       grossMinor: row.amount_cents,
       feeMinor: row.platform_fee_cents,
       netMinor: row.creator_amount_cents,
+      currency: row.currency,
+    });
+  }
+
+  // The MYHitch earnings pool (earningPool.ts): a finalised month's share, paid by MYHitch
+  // from its own income, so there is no fee on it.
+  for (const row of poolRows) {
+    grossMinor += row.amountMinor;
+    netMinor += row.amountMinor;
+    entries.push({
+      id: row.id,
+      kind: "pool",
+      title: `MYHitch earnings pool, ${poolMonthName(row.period)}`,
+      videoId: null,
+      createdAt: row.at,
+      grossMinor: row.amountMinor,
+      feeMinor: 0,
+      netMinor: row.amountMinor,
       currency: row.currency,
     });
   }
@@ -410,7 +436,7 @@ export async function getPlatformRevenueSummary(): Promise<PlatformRevenueSummar
      from rated`,
   );
 
-  const netAllTime = Number(row?.net_all_time_minor ?? 0);
+  const netAllTime = Number(row?.net_all_time_minor ?? 0) + (await allPoolEarningsMinor());
   const paid = Number(row?.paid_minor ?? 0);
 
   return {
