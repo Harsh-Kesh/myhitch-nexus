@@ -419,7 +419,8 @@ export async function moderateComment(
 
 /* -------------------------------- Follows ---------------------------------- */
 
-export async function toggleFollow(accountId: string, organizationId: string): Promise<boolean> {
+/** sourceVideoId: the title whose page the follow came from, for the earnings pool. */
+export async function toggleFollow(accountId: string, organizationId: string, sourceVideoId: string | null = null): Promise<boolean> {
   const existing = await queryOne(
     `select 1 from channel_follows where account_id = $1 and organization_id = $2`,
     [accountId, organizationId],
@@ -437,6 +438,18 @@ export async function toggleFollow(accountId: string, organizationId: string): P
       [accountId, organizationId],
     );
     following = true;
+    if (sourceVideoId) {
+      // Only a title of this channel counts, and only once the column exists.
+      await query(
+        `update channel_follows set source_video_id = v.id
+         from videos v
+         where channel_follows.account_id = $1 and channel_follows.organization_id = $2
+           and v.id = $3 and v.channel_id = $2`,
+        [accountId, organizationId, sourceVideoId],
+      ).catch((err: { code?: string }) => {
+        if (err?.code !== "42703") throw err;
+      });
+    }
   }
   // Same transition as rateVideo()'s rating_average/rating_count: organizations.followers
   // stops being the seeded snapshot and starts being live the moment anyone actually
@@ -512,6 +525,39 @@ export async function getWatchProgress(
  * signals, not always present on every single heartbeat (e.g. a header a proxy strips) —
  * coalesced against the existing stored value on conflict so one request missing a header
  * never erases a value a previous request on the same video already captured. */
+/** Seconds actually watched between two saves: forward, and no more than the clock moved
+ * (so seeking ahead isn't watch time). A save after 10 minutes of silence starts afresh. */
+export function watchedBetween(
+  previous: { position_seconds: number; age_seconds: number } | null,
+  position: number,
+): number {
+  if (!previous || previous.age_seconds > 600) return 0;
+  const delta = position - previous.position_seconds;
+  if (delta <= 0 || delta > previous.age_seconds + 5) return 0;
+  return Math.round(delta);
+}
+
+/** The earnings pool's daily record (migration 20270101000001): a row per viewer, title and
+ * Sydney day is a view that day; watch seconds add up across saves. Never breaks a save. */
+async function recordPlayDay(
+  accountId: string,
+  videoId: string,
+  position: number,
+  previous: { position_seconds: number; age_seconds: number } | null,
+): Promise<void> {
+  try {
+    await query(
+      `insert into content_play_days (video_id, account_id, day, watch_seconds)
+       values ($1, $2, (now() at time zone 'Australia/Sydney')::date, $3)
+       on conflict (video_id, account_id, day) do update
+         set watch_seconds = content_play_days.watch_seconds + excluded.watch_seconds`,
+      [videoId, accountId, watchedBetween(previous, position)],
+    );
+  } catch (err) {
+    if ((err as { code?: string })?.code !== "42P01") console.error("recordPlayDay failed", err);
+  }
+}
+
 export async function saveWatchProgress(
   accountId: string,
   videoId: string,
@@ -538,6 +584,14 @@ export async function saveWatchProgress(
       videoId,
     ]),
   );
+  // This profile's last save, for the watch time between the two (recordPlayDay below).
+  const previous = await queryOne<{ position_seconds: number; age_seconds: number }>(
+    `select position_seconds, extract(epoch from now() - updated_at)::float as age_seconds
+     from watch_progress
+     where account_id = $1 and video_id = $2
+       and coalesce(profile_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)`,
+    [accountId, videoId, profileId],
+  );
 
   const row = await queryOne<{ updated_at: string }>(
     `insert into watch_progress (account_id, video_id, profile_id, position_seconds, completed, updated_at, country, device_type, language)
@@ -562,6 +616,7 @@ export async function saveWatchProgress(
   if (!hadAnyPriorRow) {
     await query(`update videos set views = views + 1 where id = $1`, [videoId]);
   }
+  await recordPlayDay(accountId, videoId, clampedPosition, previous);
 
   return {
     videoId,

@@ -456,10 +456,16 @@ export async function getChannelVideos(
 // Live 2026-09-15 — real channel_follows via /api/channels/{id}/follow, for real
 // (Postgres) channels only — same looksLikeRealId split as getVideo()/getChannel()
 // above. A mock channel's follow state stays purely local exactly as before.
-export async function toggleFollow(channelId: string): Promise<boolean> {
+/** sourceVideoId: the title page the follow came from (counted in the earnings pool). */
+export async function toggleFollow(channelId: string, sourceVideoId?: string): Promise<boolean> {
   await whoIsHere();
   if (looksLikeRealId(channelId)) {
-    const res = await fetch(`/api/channels/${channelId}/follow/`, { method: "POST" });
+    const res = await fetch(`/api/channels/${channelId}/follow/`, {
+      method: "POST",
+      ...(sourceVideoId && looksLikeRealId(sourceVideoId)
+        ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ videoId: sourceVideoId }) }
+        : {}),
+    });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(data.error ?? "Could not update your follow status.");
@@ -1188,11 +1194,25 @@ export async function getMyRating(videoId: string): Promise<Pick<Rating, "stars"
   );
 }
 
-export async function likeVideo(videoId: string) {
+export async function likeVideo(videoId: string): Promise<{ liked: boolean; likes: number } | null> {
   await whoIsHere();
+  if (looksLikeRealId(videoId)) {
+    // Real likes: a second press unlikes (videoLikes.ts).
+    const res = await fetch(`/api/videos/${videoId}/like/`, { method: "POST" });
+    const data = (await res.json().catch(() => ({}))) as { liked?: boolean; likes?: number; error?: string };
+    if (!res.ok) throw new Error(data.error ?? "Could not save your like.");
+    return { liked: Boolean(data.liked), likes: Number(data.likes ?? 0) };
+  }
   const video = store.videos.find((item) => item.id === videoId);
   if (video) video.likes += 1;
-  return video ? clone(video) : null;
+  return video ? { liked: true, likes: video.likes } : null;
+}
+
+export async function isVideoLiked(videoId: string): Promise<boolean> {
+  if (!looksLikeRealId(videoId)) return false;
+  const res = await fetch(`/api/videos/${videoId}/like/`);
+  if (!res.ok) return false;
+  return Boolean(((await res.json()) as { liked?: boolean }).liked);
 }
 
 /** The Report button used to just show a toast on click — no reason, no details, and
@@ -2562,7 +2582,7 @@ export async function getRevenueSummary(channelId: string): Promise<RevenueSumma
         id: string;
         date: string;
         description: string;
-        kind: "rental" | "purchase" | "ppv" | "membership" | "ad" | "tip";
+        kind: "rental" | "purchase" | "ppv" | "membership" | "ad" | "tip" | "pool";
         grossMinor: number;
         feeMinor: number;
         netMinor: number;

@@ -184,10 +184,11 @@ export const useChannelVideos = (channelId: string, includeUnpublished = false) 
     enabled: Boolean(channelId),
   });
 
-export function useToggleFollow() {
+/** sourceVideoId: on a title's page, that title (the earnings pool counts follows per title). */
+export function useToggleFollow(sourceVideoId?: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: api.toggleFollow,
+    mutationFn: (channelId: string) => api.toggleFollow(channelId, sourceVideoId),
     // Optimistic so the follow button and the channel's own follower count
     // (a separate query, qk.channel — not covered by invalidating qk.following)
     // update instantly instead of waiting on a round trip + refetch.
@@ -545,9 +546,20 @@ export function useLikeVideo(videoId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => api.likeVideo(videoId),
-    onSuccess: () => client.invalidateQueries({ queryKey: qk.video(videoId) }),
+    onSuccess: (result) => {
+      if (result) client.setQueryData(["video-liked", videoId], result.liked);
+      void client.invalidateQueries({ queryKey: qk.video(videoId) });
+    },
   });
 }
+
+/** Whether the signed-in account likes a real title. */
+export const useVideoLiked = (videoId: string, signedIn: boolean) =>
+  useQuery({
+    queryKey: ["video-liked", videoId],
+    queryFn: () => api.isVideoLiked(videoId),
+    enabled: Boolean(videoId) && signedIn,
+  });
 
 export function useReportVideo(videoId: string) {
   return useMutation({

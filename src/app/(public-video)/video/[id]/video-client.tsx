@@ -69,6 +69,7 @@ import {
   useIsFollowing,
   useMediaSource,
   useLikeVideo,
+  useVideoLiked,
   useMyPlaylists,
   useMyRating,
   usePostComment,
@@ -139,8 +140,10 @@ export function VideoDetailClient() {
     channel?.kind === "business" || channel?.kind === "producer";
 
   const toggleWatchlist = useToggleWatchlist();
-  const toggleFollow = useToggleFollow();
+  const toggleFollow = useToggleFollow(videoId);
   const likeVideo = useLikeVideo(videoId);
+  const realLikes = looksLikeRealId(videoId);
+  const { data: likedOnServer } = useVideoLiked(realLikes ? videoId : "", Boolean(currentUser));
   const rateVideo = useRateVideo(videoId);
   const postComment = usePostComment(videoId);
   const replyToComment = useReplyToComment(videoId);
@@ -245,7 +248,10 @@ export function VideoDetailClient() {
   const [commentBody, setCommentBody] = React.useState("");
   const [replyTo, setReplyTo] = React.useState<string | null>(null);
   const [replyBody, setReplyBody] = React.useState("");
-  const [liked, setLiked] = React.useState(false);
+  // Real titles: the saved like, and the count the server answered with (videoLikes.ts).
+  // Demo titles keep the earlier local-only like.
+  const [likedHere, setLikedHere] = React.useState(false);
+  const [likesHere, setLikesHere] = React.useState<number | null>(null);
   const [downloaded, setDownloaded] = React.useState(false);
   const [offlineUrl, setOfflineUrl] = React.useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = React.useState<number | null>(
@@ -401,6 +407,8 @@ export function VideoDetailClient() {
 
   const inWatchlist = watchlist.some((item) => item.id === video.id);
   const { accessModels } = video.pricing;
+  const liked = realLikes ? Boolean(likedOnServer) : likedHere;
+  const likeCount = realLikes ? (likesHere ?? video.likes) : video.likes + (likedHere ? 1 : 0);
 
   // Every action below (rate, comment, watchlist, follow, subscribe) needs a real
   // signed-in account server-side and 401s without one — but nothing here checked that
@@ -667,19 +675,30 @@ export function VideoDetailClient() {
               <Button
                 variant="secondary"
                 size="sm"
-                aria-label={`Like this video — ${compactNumber(video.likes + (liked ? 1 : 0))} likes`}
+                aria-label={`Like this video — ${compactNumber(likeCount)} likes`}
                 aria-pressed={liked}
+                disabled={likeVideo.isPending}
                 onClick={() => {
                   if (!requireSignIn("Sign in to like this video.")) return;
+                  if (realLikes) {
+                    likeVideo.mutate(undefined, {
+                      onSuccess: (result) => {
+                        if (result) setLikesHere(result.likes);
+                        toast({ title: result?.liked ? "Liked" : "Like removed", tone: "info" });
+                      },
+                      onError: (err) => toast({ title: "Couldn't save your like", description: err.message, tone: "error" }),
+                    });
+                    return;
+                  }
                   likeVideo.mutate();
-                  setLiked(true);
+                  setLikedHere(true);
                   toast({ title: "Thanks — noted", tone: "info" });
                 }}
                 className={cn(liked && "text-accent")}
               >
                 <IconThumbUp />
                 <span className="nx-tnum" aria-hidden="true">
-                  {compactNumber(video.likes + (liked ? 1 : 0))}
+                  {compactNumber(likeCount)}
                 </span>
               </Button>
 

@@ -849,7 +849,7 @@ export interface RevenueSummary {
     id: string;
     date: string;
     description: string;
-    kind: "advertising" | "ad" | "rental" | "purchase" | "membership" | "ppv" | "tip" | "payout";
+    kind: "advertising" | "ad" | "rental" | "purchase" | "membership" | "ppv" | "tip" | "pool" | "payout";
     gross: number;
     fee: number;
     net: number;

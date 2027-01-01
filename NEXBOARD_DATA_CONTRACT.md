@@ -14,7 +14,7 @@ fails if a field disappears or the money stops adding up.
 | Envelope | `{ contract, platform: "nexus", asOf, data, meta }`, `cache-control: no-store`. Errors: `{ error }` with `400`, `401`, `404`, `501` or `500`. |
 | Log | One line per call: `[nexboard] <endpoint> <ok|refused|error> <status> <ms> ip=<client>`. Never a body or a key. |
 | Code | Routes `src/app/api/nexboard/**`; shared check `src/lib/server/nexboard.ts`; rules (pure, tested) `src/lib/nexboard/*.ts`; database reads `src/lib/server/nexboard{Plans,Legal,Revenue,Terms,Admin}.ts`, `legalDocuments.ts` (counts: in its route). |
-| Tables | `supabase/migrations/20261216150000_nexboard_standard.sql`, `20261219090000_nexboard_account_terms.sql`, `20261227000001_nexboard_plan_prices.sql` (apply each before deploying the code that uses it). |
+| Tables | `supabase/migrations/20261216150000_nexboard_standard.sql`, `20261219090000_nexboard_account_terms.sql`, `20261227000001_nexboard_plan_prices.sql`, `20270101000001_earning_pool.sql` (apply each before deploying the code that uses it). |
 
 | Method | Path | Contract |
 |---|---|---|
@@ -39,6 +39,11 @@ fails if a field disappears or the money stops adding up.
 | POST | `accounts/{accountId}/status` | `account_status_v1` |
 | GET | `live` | `live_streams_v1` |
 | POST | `live/{id}/intervention` | `live_intervention_v1` |
+| GET / POST | `earnings/settings` | `earning_pool_settings_v1` |
+| GET | `earnings/periods` | `earning_periods_v1` |
+| POST | `earnings/periods` | `earning_period_v1` |
+| GET | `earnings/periods/{period}` | `earning_period_v1` |
+| POST | `earnings/periods/{period}/finalize` | `earning_period_v1` |
 | GET | `/api/hub/plans` | `plans_v1`, same body, checked with `HUB_API_KEY` for the MYHitch hub |
 
 ## `ping_v1`
@@ -240,6 +245,35 @@ Body `{ status: "suspended" | "active", reason }` (reason 8 to 1000 characters).
 ### `live_intervention_v1` (`POST live/{id}/intervention`)
 
 Body `{ action, reason }` (reason 8 to 1000 characters). `action`: `terminate` (ends it), `disable-chat`, `age-gate` (18+), `warn` (a notification to the channel's members with the reason). The same actions as the admin Live page, through the same code. `data`: `{ status: "carried_out", streamId, action }`, or `refused`, `not_live` for a stream that already ended.
+
+## MYHitch earnings pool
+
+Each month a share of MYHitch's income is paid to earning channels for their songs, videos and films (the MYHitch Monetisation System). Maths: `src/lib/earningPool.ts` (tested in `tests/earning-pool.test.mjs`). Database: `src/lib/server/earningPool.ts`. Tables: `20270101000001_earning_pool.sql`.
+
+- **Pool** = MYHitch income for the month ÷ `ratio` (1,000,000 : 1 by default), rounded down to whole cents. A$1,000,000 gives A$1.00.
+- **Score** per title = views/all views × 40% + watch time/all × 25% + follows/all × 15% + likes/all × 10% + comments/all × 10%. A factor nobody scored in that month adds nothing.
+- **Share** = score × the title's multiplier (song 1.0, video 1.2, film 2.0), over the sum for every title. The whole pool is paid out, in whole cents that add up exactly (largest remainder). With no activity, nothing is paid.
+- **Counted** over the month's Sydney days, for published titles of channels that can earn (someone on the channel holds an earning role, as everywhere on Nexus). Views: each viewer once per title per day. Watch time: seconds actually played. Follows: follows made from the title's page. Likes: likes made that month, if they still stand. Comments: published comments made that month. The channel's own people never count on their own titles.
+- **Content types**: `music` is a song, `film` and `documentary` are films, everything else (podcasts too) is a video.
+
+### `earning_pool_settings_v1` (`GET` / `POST earnings/settings`)
+
+`data`: `{ ratio, weightsBp: { views, watchTime, follows, likes, comments }, multipliers: { song, video, film }, currency: "AUD", updatedAt }`. Weights are basis points (100 = 1%). POST sends the same fields (`currency` and `updatedAt` are ignored). The weights must add up to 10000, each 0 to 10000. The multipliers are 0 to 100 with up to two decimals, and the ratio is a whole number from 1. Otherwise `400` says why. The new settings are used for every month worked out from then on. A month keeps the settings it was worked out with (`period.settings`).
+
+### `earning_period_v1` (`POST earnings/periods`, `GET earnings/periods/{period}`, `POST earnings/periods/{period}/finalize`)
+
+POST body: `{ period: "2026-12", income: { amountCents, currency: "AUD" } }`, where `amountCents` is MYHitch's income for that month in whole cents. The month must have ended (Sydney). It is worked out as a **draft**. Sending it again while it is a draft works it out again with the new income and today's settings. Once final, it can't be changed (`400`).
+
+`data`: `{ period, items[] }`.
+
+- `period`: `{ period, startsOn, endsOn` (the day after the month) `, status: draft|final, incomeMinor, currency, ratio, settings, poolMinor, allocatedMinor, titles, channels, calculatedAt, finalizedAt }`.
+- `items[]`: one per title with activity: `{ videoId, channelId, title, contentGroup: song|video|film, views, watchSeconds, follows, likes, comments, score` (0 to 1, before the multiplier) `, multiplier, share` (0 to 1 of the pool) `, amountMinor }`.
+
+`finalize` makes a draft final. From then each channel's amount is in its Revenue (a line "MYHitch earnings pool, December 2026", no commission), in its available balance for Stripe Connect withdrawals, and in `payoutsDueMinor`. Finalising a final month answers it as it is. An unknown month is `404`.
+
+### `earning_periods_v1` (`GET earnings/periods`)
+
+`data: { periods[] }`, each a `period` as above, newest first.
 
 ## Environment
 

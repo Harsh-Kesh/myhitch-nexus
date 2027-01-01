@@ -565,7 +565,7 @@ export interface RealRevenueTransaction {
   id: string;
   date: string;
   description: string;
-  kind: "rental" | "purchase" | "ppv" | "membership" | "ad" | "tip";
+  kind: "rental" | "purchase" | "ppv" | "membership" | "ad" | "tip" | "pool";
   grossMinor: number;
   feeMinor: number;
   netMinor: number;
@@ -588,6 +588,7 @@ const REVENUE_KIND_LABEL: Record<RevenueEntryKind, RealRevenueTransaction["kind"
   membership: "membership",
   ad: "ad",
   tip: "tip",
+  pool: "pool",
 };
 const REVENUE_STREAM_LABEL: Record<RevenueEntryKind, string> = {
   buy: "Purchases",
@@ -596,6 +597,7 @@ const REVENUE_STREAM_LABEL: Record<RevenueEntryKind, string> = {
   membership: "Memberships",
   ad: "Advertising",
   tip: "Fan tips",
+  pool: "MYHitch earnings pool",
 };
 
 /** Real gross-and-net revenue for a channel — the full "revenue ledger with
@@ -620,7 +622,8 @@ export async function getRealRevenueSummary(channelId: string): Promise<RealReve
   const transactions: RealRevenueTransaction[] = entries.map((entry) => ({
     id: entry.id,
     date: entry.createdAt,
-    description: `${entry.title} — ${REVENUE_KIND_LABEL[entry.kind]}`,
+    // A pool line already says what it is.
+    description: entry.kind === "pool" ? entry.title : `${entry.title} — ${REVENUE_KIND_LABEL[entry.kind]}`,
     kind: REVENUE_KIND_LABEL[entry.kind],
     grossMinor: entry.grossMinor,
     feeMinor: entry.feeMinor,
